@@ -1,0 +1,17 @@
+{{define "content"}}
+<h1 class="page-title">{{.Title}}</h1>
+<section class="feed">
+  {{range .Articles}}
+  <article class="article">
+    <h2 class="article-title">{{.Title}}</h2>
+    <p class="article-description">{{.Description}}</p>
+    <p class="article-meta">
+      <span>{{.Source}}</span> &middot;
+      <time datetime="{{.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.PublishedAt.Format "Jan 2, 2006 15:04"}}</time>
+    </p>
+  </article>
+  {{else}}
+  <p class="empty">No articles yet.</p>
+  {{end}}
+</section>
+{{end}}

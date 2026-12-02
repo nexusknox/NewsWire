@@ -1,0 +1,10 @@
+# SQLite database and WAL files
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Build output
+/newswire
+/newswire.exe
+/bin/

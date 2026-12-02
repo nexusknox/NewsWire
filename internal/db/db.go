@@ -1,0 +1,125 @@
+// Package db manages the SQLite connection and schema migrations.
+package db
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	_ "modernc.org/sqlite" // pure-Go SQLite driver, registers "sqlite"
+)
+
+// migrations are applied in order. Each entry's index+1 is its schema version.
+// Never edit an existing migration once released; append a new one instead.
+var migrations = []string{
+	// 1: initial schema.
+	`
+	CREATE TABLE categories (
+		id   INTEGER PRIMARY KEY,
+		name TEXT NOT NULL UNIQUE,
+		slug TEXT NOT NULL UNIQUE
+	);
+
+	CREATE TABLE sources (
+		id          INTEGER PRIMARY KEY,
+		name        TEXT    NOT NULL,
+		website_url TEXT    NOT NULL,
+		feed_url    TEXT    NOT NULL UNIQUE,
+		category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+		enabled     INTEGER NOT NULL DEFAULT 1,
+		created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+	);
+
+	CREATE TABLE articles (
+		id           INTEGER PRIMARY KEY,
+		source_id    INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+		title        TEXT    NOT NULL,
+		description  TEXT    NOT NULL DEFAULT '',
+		url          TEXT    NOT NULL UNIQUE, -- normalized original URL; prevents duplicates
+		image_url    TEXT    NOT NULL DEFAULT '',
+		published_at TEXT    NOT NULL,
+		created_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+	);
+
+	CREATE INDEX idx_articles_published_at ON articles(published_at DESC);
+	CREATE INDEX idx_articles_source_id    ON articles(source_id);
+	CREATE INDEX idx_sources_category_id   ON sources(category_id);
+	`,
+}
+
+// Open opens (creating if needed) the SQLite database at path and brings
+// its schema up to date.
+func Open(ctx context.Context, path string) (*sql.DB, error) {
+	if dir := filepath.Dir(path); dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, fmt.Errorf("db: create directory %q: %w", dir, err)
+		}
+	}
+
+	dsn := "file:" + filepath.ToSlash(path) +
+		"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+	conn, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("db: open %q: %w", path, err)
+	}
+	if err := conn.PingContext(ctx); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("db: connect %q: %w", path, err)
+	}
+	if err := migrate(ctx, conn); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+// SchemaVersion returns the currently applied schema version.
+func SchemaVersion(ctx context.Context, conn *sql.DB) (int, error) {
+	var v int
+	err := conn.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&v)
+	return v, err
+}
+
+func migrate(ctx context.Context, conn *sql.DB) error {
+	if _, err := conn.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS schema_migrations (
+			version    INTEGER PRIMARY KEY,
+			applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+		)`); err != nil {
+		return fmt.Errorf("db: create schema_migrations: %w", err)
+	}
+
+	current, err := SchemaVersion(ctx, conn)
+	if err != nil {
+		return fmt.Errorf("db: read schema version: %w", err)
+	}
+
+	for i := current; i < len(migrations); i++ {
+		version := i + 1
+		if err := applyMigration(ctx, conn, version, migrations[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyMigration(ctx context.Context, conn *sql.DB, version int, stmt string) error {
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("db: begin migration %d: %w", version, err)
+	}
+	defer tx.Rollback() // no-op after Commit
+
+	if _, err := tx.ExecContext(ctx, stmt); err != nil {
+		return fmt.Errorf("db: apply migration %d: %w", version, err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version) VALUES (?)`, version); err != nil {
+		return fmt.Errorf("db: record migration %d: %w", version, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("db: commit migration %d: %w", version, err)
+	}
+	return nil
+}
