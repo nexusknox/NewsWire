@@ -43,9 +43,12 @@ func run() error {
 	}
 	log.Printf("database ready at %s (schema version %d)", cfg.DBPath, version)
 
-	app, err := web.New(conn)
+	app, err := web.New(conn, web.AdminCredentials{User: cfg.AdminUser, Password: cfg.AdminPassword})
 	if err != nil {
 		return err
+	}
+	if cfg.AdminPassword == "" {
+		log.Println("admin interface disabled: set NEWSWIRE_ADMIN_PASSWORD to enable /admin")
 	}
 
 	srv := &http.Server{

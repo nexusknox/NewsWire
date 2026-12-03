@@ -10,7 +10,7 @@ import (
 
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	s, err := New(nil)
+	s, err := New(nil, AdminCredentials{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

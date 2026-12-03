@@ -22,11 +22,12 @@ var staticFS embed.FS
 // Server holds dependencies shared by HTTP handlers.
 type Server struct {
 	db    *sql.DB
+	admin AdminCredentials
 	pages map[string]*template.Template
 }
 
 // New parses templates and returns a ready-to-use Server.
-func New(db *sql.DB) (*Server, error) {
+func New(db *sql.DB, admin AdminCredentials) (*Server, error) {
 	pages := make(map[string]*template.Template)
 	for _, page := range []string{"home.html", "error.html"} {
 		t, err := template.ParseFS(templateFS, "templates/layout.html", "templates/"+page)
@@ -35,7 +36,7 @@ func New(db *sql.DB) (*Server, error) {
 		}
 		pages[page] = t
 	}
-	return &Server{db: db, pages: pages}, nil
+	return &Server{db: db, admin: admin, pages: pages}, nil
 }
 
 // Routes returns the application's HTTP handler.
@@ -49,7 +50,13 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("GET /{$}", s.handleHome)
 	mux.HandleFunc("/", s.handleNotFound)
-	return logRequests(mux)
+
+	// Browsers resend basic-auth credentials automatically, so admin forms
+	// would be open to cross-site request forgery. CrossOriginProtection
+	// rejects unsafe (POST, etc.) requests coming from another origin,
+	// using the Sec-Fetch-Site and Origin headers browsers send.
+	csrf := http.NewCrossOriginProtection()
+	return logRequests(csrf.Handler(mux))
 }
 
 // placeholderArticle is temporary sample data until real articles exist.
