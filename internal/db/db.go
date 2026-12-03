@@ -47,6 +47,18 @@ var migrations = []string{
 	CREATE INDEX idx_articles_source_id    ON articles(source_id);
 	CREATE INDEX idx_sources_category_id   ON sources(category_id);
 	`,
+
+	// 2: seed the default categories every source is assigned to.
+	`
+	INSERT OR IGNORE INTO categories (name, slug) VALUES
+		('Technology',    'technology'),
+		('Business',      'business'),
+		('Politics',      'politics'),
+		('Science',       'science'),
+		('Sports',        'sports'),
+		('Entertainment', 'entertainment'),
+		('World News',    'world-news');
+	`,
 }
 
 // Open opens (creating if needed) the SQLite database at path and brings
