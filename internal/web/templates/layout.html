@@ -10,6 +10,7 @@
   <header class="site-header">
     <div class="container">
       <a class="logo" href="/">NewsWire</a>
+      {{if .Admin}}<nav class="admin-nav"><span>Admin</span> <a href="/admin/sources">Sources</a></nav>{{end}}
     </div>
   </header>
   <main class="container">

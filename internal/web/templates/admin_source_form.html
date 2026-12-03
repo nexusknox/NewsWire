@@ -1,0 +1,44 @@
+{{define "content"}}
+<h1 class="page-title">{{.Title}}</h1>
+
+<form class="form" method="post" action="{{.Action}}" novalidate>
+  <div class="field">
+    <label for="name">Name</label>
+    <input id="name" name="name" type="text" maxlength="100" required value="{{.Form.Name}}">
+    {{with index .Errors "Name"}}<p class="field-error">{{.}}</p>{{end}}
+  </div>
+
+  <div class="field">
+    <label for="website_url">Website URL</label>
+    <input id="website_url" name="website_url" type="url" required placeholder="https://example.com" value="{{.Form.WebsiteURL}}">
+    {{with index .Errors "WebsiteURL"}}<p class="field-error">{{.}}</p>{{end}}
+  </div>
+
+  <div class="field">
+    <label for="feed_url">RSS feed URL</label>
+    <input id="feed_url" name="feed_url" type="url" required placeholder="https://example.com/feed.xml" value="{{.Form.FeedURL}}">
+    {{with index .Errors "FeedURL"}}<p class="field-error">{{.}}</p>{{end}}
+  </div>
+
+  <div class="field">
+    <label for="category_id">Category</label>
+    <select id="category_id" name="category_id" required>
+      <option value="">Choose a category</option>
+      {{range .Categories}}
+      <option value="{{.ID}}"{{if eq (printf "%d" .ID) $.Form.CategoryID}} selected{{end}}>{{.Name}}</option>
+      {{end}}
+    </select>
+    {{with index .Errors "CategoryID"}}<p class="field-error">{{.}}</p>{{end}}
+  </div>
+
+  <div class="field field-check">
+    <input id="enabled" name="enabled" type="checkbox"{{if .Form.Enabled}} checked{{end}}>
+    <label for="enabled">Enabled (include this source when fetching feeds)</label>
+  </div>
+
+  <div class="form-actions">
+    <button class="button" type="submit">Save</button>
+    <a href="/admin/sources">Cancel</a>
+  </div>
+</form>
+{{end}}

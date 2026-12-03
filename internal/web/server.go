@@ -29,7 +29,7 @@ type Server struct {
 // New parses templates and returns a ready-to-use Server.
 func New(db *sql.DB, admin AdminCredentials) (*Server, error) {
 	pages := make(map[string]*template.Template)
-	for _, page := range []string{"home.html", "error.html"} {
+	for _, page := range []string{"home.html", "error.html", "admin_sources.html", "admin_source_form.html"} {
 		t, err := template.ParseFS(templateFS, "templates/layout.html", "templates/"+page)
 		if err != nil {
 			return nil, fmt.Errorf("web: parse template %s: %w", page, err)
@@ -49,6 +49,7 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("GET /{$}", s.handleHome)
+	s.registerAdminRoutes(mux)
 	mux.HandleFunc("/", s.handleNotFound)
 
 	// Browsers resend basic-auth credentials automatically, so admin forms

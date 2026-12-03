@@ -1,0 +1,39 @@
+{{define "content"}}
+<div class="page-head">
+  <h1 class="page-title">RSS sources</h1>
+  <a class="button" href="/admin/sources/new">Add source</a>
+</div>
+
+{{with .Message}}<p class="flash">{{.}}</p>{{end}}
+
+{{if .Sources}}
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Category</th>
+        <th>Feed URL</th>
+        <th>Status</th>
+        <th><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Sources}}
+      <tr>
+        <td><a href="{{.WebsiteURL}}" target="_blank" rel="noopener noreferrer">{{.Name}}</a></td>
+        <td>{{.CategoryName}}</td>
+        <td class="url">{{.FeedURL}}</td>
+        <td>{{if .Enabled}}<span class="badge badge-on">Enabled</span>{{else}}<span class="badge badge-off">Disabled</span>{{end}}</td>
+        <td class="actions">
+          <a href="/admin/sources/{{.ID}}/edit">Edit</a>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<p class="empty">No sources yet. <a href="/admin/sources/new">Add the first one</a>.</p>
+{{end}}
+{{end}}
