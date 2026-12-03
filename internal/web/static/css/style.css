@@ -94,6 +94,18 @@ main { padding-top: 24px; padding-bottom: 40px; }
 .table th { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .table .url { max-width: 280px; overflow-wrap: anywhere; color: var(--muted); }
 .table .actions { white-space: nowrap; }
+.actions > * { margin-right: 10px; }
+.inline { display: inline; }
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.link-button.danger { color: #8a1c15; }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
 .badge-on { background: #e5f4e8; color: #1d5e2c; }

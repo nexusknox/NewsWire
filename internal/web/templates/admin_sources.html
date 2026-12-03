@@ -27,6 +27,14 @@
         <td>{{if .Enabled}}<span class="badge badge-on">Enabled</span>{{else}}<span class="badge badge-off">Disabled</span>{{end}}</td>
         <td class="actions">
           <a href="/admin/sources/{{.ID}}/edit">Edit</a>
+          <form class="inline" method="post" action="/admin/sources/{{.ID}}/toggle">
+            <input type="hidden" name="enabled" value="{{if .Enabled}}false{{else}}true{{end}}">
+            <button class="link-button" type="submit">{{if .Enabled}}Disable{{else}}Enable{{end}}</button>
+          </form>
+          <form class="inline" method="post" action="/admin/sources/{{.ID}}/delete"
+                data-confirm="Delete {{.Name}}? Its collected articles will also be removed.">
+            <button class="link-button danger" type="submit">Delete</button>
+          </form>
         </td>
       </tr>
       {{end}}
@@ -36,4 +44,5 @@
 {{else}}
 <p class="empty">No sources yet. <a href="/admin/sources/new">Add the first one</a>.</p>
 {{end}}
+<script src="/static/js/confirm.js" defer></script>
 {{end}}

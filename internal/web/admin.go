@@ -32,6 +32,51 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 	admin("POST /admin/sources", s.handleSourceCreate)
 	admin("GET /admin/sources/{id}/edit", s.handleSourceEdit)
 	admin("POST /admin/sources/{id}", s.handleSourceUpdate)
+	admin("POST /admin/sources/{id}/toggle", s.handleSourceToggle)
+	admin("POST /admin/sources/{id}/delete", s.handleSourceDelete)
+}
+
+// handleSourceToggle sets the enabled flag to the submitted value. Sending
+// the target state (rather than "flip it") keeps a double submit harmless.
+func (s *Server) handleSourceToggle(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.sourceID(w, r)
+	if !ok {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	if err := r.ParseForm(); err != nil {
+		s.renderError(w, http.StatusBadRequest, "The submitted form could not be read.")
+		return
+	}
+	enabled := r.PostForm.Get("enabled") == "true"
+
+	err := db.SetSourceEnabled(r.Context(), s.db, id, enabled)
+	switch {
+	case errors.Is(err, db.ErrNotFound):
+		s.handleNotFound(w, r)
+	case err != nil:
+		s.serverError(w, err)
+	case enabled:
+		http.Redirect(w, r, "/admin/sources?msg=enabled", http.StatusSeeOther)
+	default:
+		http.Redirect(w, r, "/admin/sources?msg=disabled", http.StatusSeeOther)
+	}
+}
+
+func (s *Server) handleSourceDelete(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.sourceID(w, r)
+	if !ok {
+		return
+	}
+	err := db.DeleteSource(r.Context(), s.db, id)
+	switch {
+	case errors.Is(err, db.ErrNotFound):
+		s.handleNotFound(w, r)
+	case err != nil:
+		s.serverError(w, err)
+	default:
+		http.Redirect(w, r, "/admin/sources?msg=deleted", http.StatusSeeOther)
+	}
 }
 
 func (s *Server) handleSourceList(w http.ResponseWriter, r *http.Request) {

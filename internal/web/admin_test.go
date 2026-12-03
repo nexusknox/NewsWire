@@ -181,6 +181,62 @@ func TestAdminEditSource(t *testing.T) {
 	}
 }
 
+func TestAdminToggleAndDeleteSource(t *testing.T) {
+	ts, conn := newAdminTestServer(t)
+	ctx := context.Background()
+	id, err := db.CreateSource(ctx, conn, db.Source{
+		Name: "Toggle", WebsiteURL: "https://t.test", FeedURL: "https://t.test/rss", CategoryID: 1, Enabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := ts.URL + "/admin/sources/" + itoa(id)
+
+	for _, step := range []struct {
+		value string
+		want  bool
+		msg   string
+	}{
+		{"false", false, "disabled"},
+		{"false", false, "disabled"}, // repeating a submit is harmless
+		{"true", true, "enabled"},
+	} {
+		resp, _ := adminDo(t, http.MethodPost, base+"/toggle", url.Values{"enabled": {step.value}})
+		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/admin/sources?msg="+step.msg {
+			t.Fatalf("toggle %s: status = %d, location = %q", step.value, resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if got, _ := db.GetSource(ctx, conn, id); got.Enabled != step.want {
+			t.Fatalf("after toggle %s: enabled = %v", step.value, got.Enabled)
+		}
+	}
+
+	resp, body := adminDo(t, http.MethodGet, ts.URL+"/admin/sources", nil)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `action="/admin/sources/`+itoa(id)+`/delete"`) {
+		t.Fatal("list page missing delete form")
+	}
+
+	resp, _ = adminDo(t, http.MethodPost, base+"/delete", url.Values{})
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("delete: status = %d", resp.StatusCode)
+	}
+	if _, err := db.GetSource(ctx, conn, id); err != db.ErrNotFound {
+		t.Fatalf("source still exists after delete: %v", err)
+	}
+
+	resp, _ = adminDo(t, http.MethodPost, base+"/delete", url.Values{})
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("deleting missing source: status = %d, want 404", resp.StatusCode)
+	}
+}
+
+func TestAdminDeleteRequiresPost(t *testing.T) {
+	ts, _ := newAdminTestServer(t)
+	resp, _ := adminDo(t, http.MethodGet, ts.URL+"/admin/sources/1/delete", nil)
+	if resp.StatusCode == http.StatusSeeOther || resp.StatusCode == http.StatusOK {
+		t.Fatalf("GET delete should not succeed, got %d", resp.StatusCode)
+	}
+}
+
 func TestAdminUnknownSourceIs404(t *testing.T) {
 	ts, _ := newAdminTestServer(t)
 	for _, path := range []string{"/admin/sources/999/edit", "/admin/sources/abc/edit"} {
