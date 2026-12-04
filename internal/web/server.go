@@ -11,6 +11,9 @@ import (
 	"log"
 	"net/http"
 	"time"
+
+	"newswire/internal/collector"
+	"newswire/internal/feeds"
 )
 
 //go:embed templates/*.html
@@ -21,22 +24,44 @@ var staticFS embed.FS
 
 // Server holds dependencies shared by HTTP handlers.
 type Server struct {
-	db    *sql.DB
-	admin AdminCredentials
-	pages map[string]*template.Template
+	db        *sql.DB
+	admin     AdminCredentials
+	pages     map[string]*template.Template
+	collector *collector.Collector
 }
 
-// New parses templates and returns a ready-to-use Server.
+// templateFuncs are helpers available to every template.
+var templateFuncs = template.FuncMap{
+	"fmtTime": formatTime,
+}
+
+// New parses templates and returns a ready-to-use Server. Feeds are fetched
+// with the SSRF-guarded default fetcher.
 func New(db *sql.DB, admin AdminCredentials) (*Server, error) {
 	pages := make(map[string]*template.Template)
-	for _, page := range []string{"home.html", "error.html", "admin_sources.html", "admin_source_form.html"} {
-		t, err := template.ParseFS(templateFS, "templates/layout.html", "templates/"+page)
+	for _, page := range []string{"home.html", "error.html", "admin_sources.html", "admin_source_form.html", "admin_fetch.html"} {
+		t, err := template.New(page).Funcs(templateFuncs).ParseFS(templateFS, "templates/layout.html", "templates/"+page)
 		if err != nil {
 			return nil, fmt.Errorf("web: parse template %s: %w", page, err)
 		}
 		pages[page] = t
 	}
-	return &Server{db: db, admin: admin, pages: pages}, nil
+	return &Server{
+		db:        db,
+		admin:     admin,
+		pages:     pages,
+		collector: collector.New(db, feeds.NewFetcher(feeds.Options{})),
+	}, nil
+}
+
+// formatTime renders a stored RFC 3339 timestamp for display, or returns
+// the input unchanged if it can't be parsed.
+func formatTime(s string) string {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return s
+	}
+	return t.UTC().Format("Jan 2, 2006 15:04 UTC")
 }
 
 // Routes returns the application's HTTP handler.

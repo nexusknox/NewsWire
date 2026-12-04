@@ -34,6 +34,8 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 	admin("POST /admin/sources/{id}", s.handleSourceUpdate)
 	admin("POST /admin/sources/{id}/toggle", s.handleSourceToggle)
 	admin("POST /admin/sources/{id}/delete", s.handleSourceDelete)
+	admin("POST /admin/sources/{id}/fetch", s.handleSourceFetch)
+	admin("POST /admin/fetch", s.handleFetchAll)
 }
 
 // handleSourceToggle sets the enabled flag to the submitted value. Sending

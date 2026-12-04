@@ -1,7 +1,12 @@
 {{define "content"}}
 <div class="page-head">
   <h1 class="page-title">RSS sources</h1>
-  <a class="button" href="/admin/sources/new">Add source</a>
+  <div class="head-actions">
+    <form class="inline" method="post" action="/admin/fetch">
+      <button class="button button-secondary" type="submit">Fetch all feeds</button>
+    </form>
+    <a class="button" href="/admin/sources/new">Add source</a>
+  </div>
 </div>
 
 {{with .Message}}<p class="flash">{{.}}</p>{{end}}
@@ -15,6 +20,7 @@
         <th>Category</th>
         <th>Feed URL</th>
         <th>Status</th>
+        <th>Last fetch</th>
         <th><span class="visually-hidden">Actions</span></th>
       </tr>
     </thead>
@@ -25,8 +31,16 @@
         <td>{{.CategoryName}}</td>
         <td class="url">{{.FeedURL}}</td>
         <td>{{if .Enabled}}<span class="badge badge-on">Enabled</span>{{else}}<span class="badge badge-off">Disabled</span>{{end}}</td>
+        <td class="last-fetch">
+          {{if .LastFetchedAt}}{{fmtTime .LastFetchedAt}}
+            {{if .LastFetchError}}<br><span class="badge badge-error">Failed</span> <span class="fetch-error">{{.LastFetchError}}</span>{{end}}
+          {{else}}<span class="muted">Never</span>{{end}}
+        </td>
         <td class="actions">
           <a href="/admin/sources/{{.ID}}/edit">Edit</a>
+          <form class="inline" method="post" action="/admin/sources/{{.ID}}/fetch">
+            <button class="link-button" type="submit">Fetch</button>
+          </form>
           <form class="inline" method="post" action="/admin/sources/{{.ID}}/toggle">
             <input type="hidden" name="enabled" value="{{if .Enabled}}false{{else}}true{{end}}">
             <button class="link-button" type="submit">{{if .Enabled}}Disable{{else}}Enable{{end}}</button>

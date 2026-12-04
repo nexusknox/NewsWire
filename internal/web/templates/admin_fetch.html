@@ -1,0 +1,40 @@
+{{define "content"}}
+<div class="page-head">
+  <h1 class="page-title">Fetch results</h1>
+  <a href="/admin/sources">Back to sources</a>
+</div>
+
+{{if .Rows}}
+<p class="{{if .Failed}}notice{{else}}flash{{end}}">
+  {{.NewTotal}} new article{{if ne .NewTotal 1}}s{{end}} from {{len .Rows}} source{{if ne (len .Rows) 1}}s{{end}}{{if .Failed}}; {{.Failed}} failed{{end}}.
+</p>
+
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Source</th>
+        <th>Items in feed</th>
+        <th>New articles</th>
+        <th>Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Rows}}
+      <tr>
+        <td>{{.Name}}</td>
+        <td>{{.Items}}</td>
+        <td>{{.New}}</td>
+        <td>
+          {{if .Error}}<span class="badge badge-error">Failed</span> <span class="fetch-error">{{.Error}}</span>
+          {{else}}<span class="badge badge-on">OK</span>{{end}}
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<p class="empty">There are no enabled sources to fetch. <a href="/admin/sources">Manage sources</a>.</p>
+{{end}}
+{{end}}

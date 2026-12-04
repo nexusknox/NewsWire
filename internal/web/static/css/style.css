@@ -107,6 +107,20 @@ main { padding-top: 24px; padding-bottom: 40px; }
 }
 .link-button.danger { color: #8a1c15; }
 
+.head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.button-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+.badge-error { background: #fbe9e7; color: #8a1c15; }
+.last-fetch { font-size: 0.85rem; min-width: 150px; }
+.fetch-error { display: inline-block; max-width: 320px; color: #8a1c15; font-size: 0.82rem; overflow-wrap: anywhere; }
+.notice {
+  padding: 10px 14px;
+  border: 1px solid #f0d9a8;
+  border-radius: 6px;
+  background: #fdf6e7;
+  color: #6b4a0b;
+}
+.muted { color: var(--muted); }
+
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
 .badge-on { background: #e5f4e8; color: #1d5e2c; }
 .badge-off { background: #eeeeec; color: var(--muted); }
