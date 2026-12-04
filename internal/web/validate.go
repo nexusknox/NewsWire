@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"newswire/internal/db"
+	"newswire/internal/netguard"
 )
 
 const (
@@ -101,7 +102,7 @@ func validateURL(raw string) (string, error) {
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return "", errors.New("URL must point to a public website.")
 	}
-	if ip, err := netip.ParseAddr(host); err == nil && !isPublicIP(ip) {
+	if ip, err := netip.ParseAddr(host); err == nil && !netguard.IsPublicIP(ip) {
 		return "", errors.New("URL must point to a public website.")
 	}
 
@@ -109,13 +110,3 @@ func validateURL(raw string) (string, error) {
 	u.Fragment = ""
 	return u.String(), nil
 }
-
-// isPublicIP reports whether ip is a globally routable unicast address.
-func isPublicIP(ip netip.Addr) bool {
-	ip = ip.Unmap() // treat ::ffff:127.0.0.1 as 127.0.0.1
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() &&
-		!ip.IsLinkLocalUnicast() && !cgnat.Contains(ip)
-}
-
-// cgnat is the shared address space used by carrier-grade NAT (RFC 6598).
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
