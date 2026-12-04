@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+     xmlns:atom="http://www.w3.org/2005/Atom"
+     xmlns:media="http://search.yahoo.com/mrss/"
+     xmlns:content="http://purl.org/rss/1.0/modules/content/"
+     xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Example News</title>
+    <link>https://news.example.com/</link>
+    <atom:link href="https://news.example.com/rss" rel="self" type="application/rss+xml"/>
+    <description>Channel description</description>
+
+    <item>
+      <title>First &amp; foremost</title>
+      <link>https://News.Example.com/2026/01/first?utm_source=rss&amp;id=7#comments</link>
+      <description><![CDATA[<p>Hello <b>world</b> &mdash; <script>alert('x')</script>read more.</p>]]></description>
+      <pubDate>Mon, 05 Jan 2026 10:30:00 +0300</pubDate>
+      <enclosure url="https://cdn.example.com/first.jpg" length="1234" type="image/jpeg"/>
+    </item>
+
+    <item>
+      <title>Relative link with media thumbnail</title>
+      <link>/2026/01/second</link>
+      <description>Plain text description</description>
+      <pubDate>Tue, 6 Jan 2026 09:00:00 GMT</pubDate>
+      <media:thumbnail url="https://cdn.example.com/second-thumb.png"/>
+    </item>
+
+    <item>
+      <title>Image from description HTML</title>
+      <link>https://news.example.com/2026/01/third</link>
+      <description>&lt;img src="https://cdn.example.com/third.gif" alt=""&gt; Escaped HTML &amp;amp; entities</description>
+      <dc:date>2026-01-07T08:15:00Z</dc:date>
+    </item>
+
+    <item>
+      <title>GUID permalink, no link</title>
+      <guid isPermaLink="true">https://news.example.com/2026/01/fourth</guid>
+      <media:content url="https://cdn.example.com/fourth.webp" medium="image"/>
+    </item>
+
+    <item>
+      <title>Unsafe link is skipped</title>
+      <link>javascript:alert(1)</link>
+    </item>
+
+    <item>
+      <title>Non-permalink GUID is not a link</title>
+      <guid isPermaLink="false">tag:example.com,2026:5</guid>
+    </item>
+
+    <item>
+      <link>https://news.example.com/2026/01/untitled</link>
+      <description>Only a description, no title, and an unparseable date.</description>
+      <pubDate>sometime last week</pubDate>
+    </item>
+  </channel>
+</rss>

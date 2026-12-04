@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+  <title>Example Atom</title>
+  <link href="https://blog.example.org/"/>
+  <updated>2026-02-01T12:00:00Z</updated>
+  <id>urn:uuid:feed</id>
+
+  <entry>
+    <title type="html">Atom &lt;em&gt;entry&lt;/em&gt; one</title>
+    <link rel="alternate" type="text/html" href="https://blog.example.org/posts/one"/>
+    <link rel="enclosure" type="image/png" href="https://blog.example.org/img/one.png"/>
+    <id>urn:uuid:1</id>
+    <published>2026-02-01T09:00:00+02:00</published>
+    <updated>2026-02-01T11:00:00+02:00</updated>
+    <summary>Short summary of entry one.</summary>
+  </entry>
+
+  <entry>
+    <title>Entry two with xhtml content</title>
+    <link href="posts/two"/>
+    <id>urn:uuid:2</id>
+    <updated>2026-02-02T10:00:00Z</updated>
+    <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Rich <strong>content</strong></p><img src="https://blog.example.org/img/two.jpg"/></div></content>
+    <media:thumbnail url="https://blog.example.org/img/two-thumb.jpg"/>
+  </entry>
+
+  <entry>
+    <title>Entry using id as link</title>
+    <id>https://blog.example.org/posts/three</id>
+    <updated>2026-02-03T10:00:00Z</updated>
+  </entry>
+</feed>
