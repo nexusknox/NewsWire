@@ -59,6 +59,12 @@ var migrations = []string{
 		('Entertainment', 'entertainment'),
 		('World News',    'world-news');
 	`,
+
+	// 3: record the outcome of the most recent fetch of each source.
+	`
+	ALTER TABLE sources ADD COLUMN last_fetched_at  TEXT;
+	ALTER TABLE sources ADD COLUMN last_fetch_error TEXT;
+	`,
 }
 
 // Open opens (creating if needed) the SQLite database at path and brings

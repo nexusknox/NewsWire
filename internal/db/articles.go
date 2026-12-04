@@ -1,0 +1,71 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+)
+
+// Article is a news item collected from a source's feed. Its category is
+// the category of its source.
+type Article struct {
+	SourceID    int64
+	Title       string
+	Description string
+	URL         string // normalized; unique across all articles
+	ImageURL    string
+	PublishedAt time.Time
+}
+
+// InsertArticles stores articles for one source, skipping any whose URL is
+// already stored, and returns how many were newly inserted.
+//
+// Duplicates are rejected by the UNIQUE constraint on articles.url, so this
+// stays correct even if two fetches of the same feed overlap.
+func InsertArticles(ctx context.Context, conn *sql.DB, articles []Article) (int, error) {
+	if len(articles) == 0 {
+		return 0, nil
+	}
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("db: begin insert articles: %w", err)
+	}
+	defer tx.Rollback() // no-op after Commit
+
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO articles (source_id, title, description, url, image_url, published_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(url) DO NOTHING`)
+	if err != nil {
+		return 0, fmt.Errorf("db: prepare insert article: %w", err)
+	}
+	defer stmt.Close()
+
+	inserted := 0
+	for _, a := range articles {
+		res, err := stmt.ExecContext(ctx, a.SourceID, a.Title, a.Description, a.URL, a.ImageURL,
+			a.PublishedAt.UTC().Format(time.RFC3339))
+		if err != nil {
+			return 0, fmt.Errorf("db: insert article %q: %w", a.URL, err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return 0, err
+		}
+		inserted += int(n)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("db: commit articles: %w", err)
+	}
+	return inserted, nil
+}
+
+// CountArticles returns the number of stored articles.
+func CountArticles(ctx context.Context, conn *sql.DB) (int, error) {
+	var n int
+	err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM articles`).Scan(&n)
+	return n, err
+}

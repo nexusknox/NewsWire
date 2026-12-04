@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -34,6 +35,10 @@ type Source struct {
 	CategoryName string // populated by reads only
 	Enabled      bool
 	CreatedAt    string // populated by reads only
+
+	// Outcome of the most recent fetch; empty if never fetched or no error.
+	LastFetchedAt  string // populated by reads only
+	LastFetchError string // populated by reads only
 }
 
 // ListCategories returns all categories ordered by name.
@@ -57,20 +62,43 @@ func ListCategories(ctx context.Context, conn *sql.DB) ([]Category, error) {
 
 const selectSource = `
 	SELECT s.id, s.name, s.website_url, s.feed_url,
-	       COALESCE(s.category_id, 0), COALESCE(c.name, ''), s.enabled, s.created_at
+	       COALESCE(s.category_id, 0), COALESCE(c.name, ''), s.enabled, s.created_at,
+	       COALESCE(s.last_fetched_at, ''), COALESCE(s.last_fetch_error, '')
 	FROM sources s
 	LEFT JOIN categories c ON c.id = s.category_id`
 
 func scanSource(row interface{ Scan(...any) error }) (Source, error) {
 	var s Source
 	err := row.Scan(&s.ID, &s.Name, &s.WebsiteURL, &s.FeedURL,
-		&s.CategoryID, &s.CategoryName, &s.Enabled, &s.CreatedAt)
+		&s.CategoryID, &s.CategoryName, &s.Enabled, &s.CreatedAt,
+		&s.LastFetchedAt, &s.LastFetchError)
 	return s, err
 }
 
 // ListSources returns all sources ordered by name.
 func ListSources(ctx context.Context, conn *sql.DB) ([]Source, error) {
-	rows, err := conn.QueryContext(ctx, selectSource+` ORDER BY s.name COLLATE NOCASE, s.id`)
+	return querySources(ctx, conn, selectSource+` ORDER BY s.name COLLATE NOCASE, s.id`)
+}
+
+// ListEnabledSources returns the sources that should be fetched.
+func ListEnabledSources(ctx context.Context, conn *sql.DB) ([]Source, error) {
+	return querySources(ctx, conn, selectSource+` WHERE s.enabled = 1 ORDER BY s.name COLLATE NOCASE, s.id`)
+}
+
+// RecordFetch stores when a source was last fetched and the error, if any.
+// An empty errMsg clears the previous error.
+func RecordFetch(ctx context.Context, conn *sql.DB, id int64, fetchedAt time.Time, errMsg string) error {
+	_, err := conn.ExecContext(ctx,
+		`UPDATE sources SET last_fetched_at = ?, last_fetch_error = NULLIF(?, '') WHERE id = ?`,
+		fetchedAt.UTC().Format(time.RFC3339), errMsg, id)
+	if err != nil {
+		return fmt.Errorf("db: record fetch for source %d: %w", id, err)
+	}
+	return nil
+}
+
+func querySources(ctx context.Context, conn *sql.DB, query string) ([]Source, error) {
+	rows, err := conn.QueryContext(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("db: list sources: %w", err)
 	}
