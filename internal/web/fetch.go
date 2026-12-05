@@ -21,6 +21,7 @@ type fetchRow struct {
 	Items    int
 	New      int
 	Error    string
+	Skipped  bool // another fetch of this source was already running
 }
 
 func (s *Server) handleFetchAll(w http.ResponseWriter, r *http.Request) {
@@ -67,10 +68,14 @@ func (s *Server) fetchContext(w http.ResponseWriter, r *http.Request) (context.C
 
 func (s *Server) renderFetchSummary(w http.ResponseWriter, results []collector.Result) {
 	rows := make([]fetchRow, 0, len(results))
-	newTotal, failed := 0, 0
+	newTotal, failed, skipped := 0, 0, 0
 	for _, res := range results {
 		row := fetchRow{SourceID: res.SourceID, Name: res.SourceName, Items: res.Items, New: res.New}
-		if res.Err != nil {
+		switch {
+		case res.Skipped():
+			row.Skipped = true
+			skipped++
+		case res.Err != nil:
 			row.Error = res.Err.Error()
 			failed++
 		}
@@ -83,5 +88,6 @@ func (s *Server) renderFetchSummary(w http.ResponseWriter, results []collector.R
 		"Rows":     rows,
 		"NewTotal": newTotal,
 		"Failed":   failed,
+		"Skipped":  skipped,
 	})
 }

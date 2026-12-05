@@ -4,6 +4,7 @@ package collector
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"sync"
@@ -21,6 +22,11 @@ const concurrency = 4
 // otherwise pin their articles to the top of the newest-first feed.
 const maxFutureSkew = time.Hour
 
+// ErrInProgress is reported for a source that is already being fetched by
+// another collection (for example the background scheduler and an admin's
+// manual fetch at the same time). The source is skipped, not fetched twice.
+var ErrInProgress = errors.New("already being fetched")
+
 // Fetcher downloads and parses one feed. *feeds.Fetcher implements it.
 type Fetcher interface {
 	Fetch(ctx context.Context, feedURL string) ([]feeds.Item, error)
@@ -32,19 +38,48 @@ type Result struct {
 	SourceName string
 	Items      int   // entries parsed from the feed
 	New        int   // articles not seen before
-	Err        error // nil on success
+	Err        error // nil on success; ErrInProgress when skipped
 }
 
+// Skipped reports whether the source was not fetched because another
+// collection was already fetching it.
+func (r Result) Skipped() bool { return errors.Is(r.Err, ErrInProgress) }
+
 // Collector fetches feeds and stores new articles.
+//
+// A Collector is safe for concurrent use. It tracks which sources are being
+// fetched so that overlapping collections never fetch the same source twice
+// at once.
 type Collector struct {
 	db      *sql.DB
 	fetcher Fetcher
 	now     func() time.Time
+
+	mu       sync.Mutex
+	inFlight map[int64]struct{} // source IDs currently being fetched
 }
 
 // New returns a Collector that stores articles in conn.
 func New(conn *sql.DB, fetcher Fetcher) *Collector {
-	return &Collector{db: conn, fetcher: fetcher, now: time.Now}
+	return &Collector{db: conn, fetcher: fetcher, now: time.Now, inFlight: make(map[int64]struct{})}
+}
+
+// claim marks a source as being fetched. It returns false if another
+// collection already holds it.
+func (c *Collector) claim(id int64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, busy := c.inFlight[id]; busy {
+		return false
+	}
+	c.inFlight[id] = struct{}{}
+	return true
+}
+
+func (c *Collector) release(id int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.inFlight, id)
 }
 
 // CollectAll fetches every enabled source. A failing feed is recorded in
@@ -70,14 +105,18 @@ func (c *Collector) CollectAll(ctx context.Context) ([]Result, error) {
 	}
 	wg.Wait()
 
-	newTotal, failed := 0, 0
+	newTotal, failed, skipped := 0, 0, 0
 	for _, r := range results {
 		newTotal += r.New
-		if r.Err != nil {
+		switch {
+		case r.Skipped():
+			skipped++
+		case r.Err != nil:
 			failed++
 		}
 	}
-	log.Printf("collector: fetched %d sources: %d new articles, %d failed", len(results), newTotal, failed)
+	log.Printf("collector: fetched %d sources: %d new articles, %d failed, %d skipped (already in progress)",
+		len(results)-skipped, newTotal, failed, skipped)
 	return results, nil
 }
 
@@ -93,6 +132,13 @@ func (c *Collector) CollectSource(ctx context.Context, id int64) (Result, error)
 
 func (c *Collector) collect(ctx context.Context, src db.Source) (res Result) {
 	res = Result{SourceID: src.ID, SourceName: src.Name}
+	if !c.claim(src.ID) {
+		res.Err = ErrInProgress
+		log.Printf("collector: source %d (%s): skipped, already being fetched", src.ID, src.Name)
+		return res
+	}
+	defer c.release(src.ID)
+
 	fetchedAt := c.now()
 
 	// Feed content is untrusted; a parser bug triggered by one feed must

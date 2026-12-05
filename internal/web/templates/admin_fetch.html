@@ -6,7 +6,7 @@
 
 {{if .Rows}}
 <p class="{{if .Failed}}notice{{else}}flash{{end}}">
-  {{.NewTotal}} new article{{if ne .NewTotal 1}}s{{end}} from {{len .Rows}} source{{if ne (len .Rows) 1}}s{{end}}{{if .Failed}}; {{.Failed}} failed{{end}}.
+  {{.NewTotal}} new article{{if ne .NewTotal 1}}s{{end}} from {{len .Rows}} source{{if ne (len .Rows) 1}}s{{end}}{{if .Failed}}; {{.Failed}} failed{{end}}{{if .Skipped}}; {{.Skipped}} skipped because a fetch was already running{{end}}.
 </p>
 
 <div class="table-wrap">
@@ -26,7 +26,8 @@
         <td>{{.Items}}</td>
         <td>{{.New}}</td>
         <td>
-          {{if .Error}}<span class="badge badge-error">Failed</span> <span class="fetch-error">{{.Error}}</span>
+          {{if .Skipped}}<span class="badge badge-off">Skipped</span> <span class="fetch-error">Already being fetched in the background; try again shortly.</span>
+          {{else if .Error}}<span class="badge badge-error">Failed</span> <span class="fetch-error">{{.Error}}</span>
           {{else}}<span class="badge badge-on">OK</span>{{end}}
         </td>
       </tr>
