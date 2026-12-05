@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -101,5 +102,58 @@ func TestDeletingSourceRemovesArticles(t *testing.T) {
 	}
 	if n, _ := CountArticles(ctx, conn); n != 0 {
 		t.Fatalf("articles after source delete = %d, want 0", n)
+	}
+}
+
+func TestListLatestArticlesOrderAndPaging(t *testing.T) {
+	ctx := context.Background()
+	conn := openTestDB(t)
+	sourceID, err := CreateSource(ctx, conn, Source{
+		Name: "Daily Test", WebsiteURL: "https://d.test", FeedURL: "https://d.test/rss", CategoryID: 1, Enabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	base := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	// Inserted out of order; "Tie A" and "Tie B" share a timestamp.
+	_, err = InsertArticles(ctx, conn, []Article{
+		{SourceID: sourceID, Title: "Oldest", URL: "https://d.test/1", PublishedAt: base},
+		{SourceID: sourceID, Title: "Newest", URL: "https://d.test/2", PublishedAt: base.Add(3 * time.Hour), ImageURL: "https://d.test/i.jpg"},
+		{SourceID: sourceID, Title: "Tie A", URL: "https://d.test/3", PublishedAt: base.Add(time.Hour)},
+		{SourceID: sourceID, Title: "Tie B", URL: "https://d.test/4", PublishedAt: base.Add(time.Hour)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := ListLatestArticles(ctx, conn, 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, a := range all {
+		titles = append(titles, a.Title)
+	}
+	if got, want := strings.Join(titles, ","), "Newest,Tie B,Tie A,Oldest"; got != want {
+		t.Fatalf("order = %s, want %s", got, want)
+	}
+	first := all[0]
+	if first.SourceName != "Daily Test" || first.ImageURL != "https://d.test/i.jpg" ||
+		first.URL != "https://d.test/2" || !first.PublishedAt.Equal(base.Add(3*time.Hour)) {
+		t.Fatalf("first article = %+v", first)
+	}
+
+	page2, err := ListLatestArticles(ctx, conn, 2, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page2) != 2 || page2[0].Title != "Tie A" || page2[1].Title != "Oldest" {
+		t.Fatalf("page 2 = %+v", page2)
+	}
+
+	past, err := ListLatestArticles(ctx, conn, 2, 10)
+	if err != nil || len(past) != 0 {
+		t.Fatalf("past the end = %+v, %v", past, err)
 	}
 }

@@ -65,6 +65,13 @@ var migrations = []string{
 	ALTER TABLE sources ADD COLUMN last_fetched_at  TEXT;
 	ALTER TABLE sources ADD COLUMN last_fetch_error TEXT;
 	`,
+
+	// 4: the homepage pages through articles by (published_at, id); index
+	// both so each page is read straight from the index.
+	`
+	DROP INDEX idx_articles_published_at;
+	CREATE INDEX idx_articles_published_id ON articles(published_at DESC, id DESC);
+	`,
 }
 
 // Open opens (creating if needed) the SQLite database at path and brings

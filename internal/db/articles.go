@@ -69,3 +69,48 @@ func CountArticles(ctx context.Context, conn *sql.DB) (int, error) {
 	err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM articles`).Scan(&n)
 	return n, err
 }
+
+// FeedArticle is an article as shown in the public news feed, together with
+// the name of the source it came from.
+type FeedArticle struct {
+	ID          int64
+	Title       string
+	Description string
+	URL         string
+	ImageURL    string
+	PublishedAt time.Time
+	SourceName  string
+}
+
+// ListLatestArticles returns up to limit articles, newest publication date
+// first, skipping the first offset. Articles published at the same moment
+// are ordered newest-inserted first so pages are stable.
+func ListLatestArticles(ctx context.Context, conn *sql.DB, limit, offset int) ([]FeedArticle, error) {
+	rows, err := conn.QueryContext(ctx, `
+		SELECT a.id, a.title, a.description, a.url, a.image_url, a.published_at, s.name
+		FROM articles a
+		JOIN sources s ON s.id = a.source_id
+		ORDER BY a.published_at DESC, a.id DESC
+		LIMIT ? OFFSET ?`, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("db: list articles: %w", err)
+	}
+	defer rows.Close()
+
+	var articles []FeedArticle
+	for rows.Next() {
+		var a FeedArticle
+		var published string
+		if err := rows.Scan(&a.ID, &a.Title, &a.Description, &a.URL, &a.ImageURL, &published, &a.SourceName); err != nil {
+			return nil, fmt.Errorf("db: scan article: %w", err)
+		}
+		// Stored by InsertArticles as UTC RFC 3339; a bad value only
+		// loses the date, it doesn't hide the article.
+		a.PublishedAt, _ = time.Parse(time.RFC3339, published)
+		articles = append(articles, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("db: list articles: %w", err)
+	}
+	return articles, nil
+}
