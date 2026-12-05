@@ -72,6 +72,39 @@ var migrations = []string{
 	DROP INDEX idx_articles_published_at;
 	CREATE INDEX idx_articles_published_id ON articles(published_at DESC, id DESC);
 	`,
+
+	// 5: full-text search over article titles and descriptions. The FTS5
+	// table is an external-content index: it stores only the search index
+	// and reads the text from articles, so nothing is duplicated. Triggers
+	// keep it in sync; 'rebuild' indexes the articles that already exist.
+	`
+	CREATE VIRTUAL TABLE articles_fts USING fts5(
+		title,
+		description,
+		content='articles',
+		content_rowid='id',
+		tokenize='unicode61 remove_diacritics 2'
+	);
+
+	CREATE TRIGGER articles_fts_after_insert AFTER INSERT ON articles BEGIN
+		INSERT INTO articles_fts(rowid, title, description)
+		VALUES (new.id, new.title, new.description);
+	END;
+
+	CREATE TRIGGER articles_fts_after_delete AFTER DELETE ON articles BEGIN
+		INSERT INTO articles_fts(articles_fts, rowid, title, description)
+		VALUES ('delete', old.id, old.title, old.description);
+	END;
+
+	CREATE TRIGGER articles_fts_after_update AFTER UPDATE OF title, description ON articles BEGIN
+		INSERT INTO articles_fts(articles_fts, rowid, title, description)
+		VALUES ('delete', old.id, old.title, old.description);
+		INSERT INTO articles_fts(rowid, title, description)
+		VALUES (new.id, new.title, new.description);
+	END;
+
+	INSERT INTO articles_fts(articles_fts) VALUES ('rebuild');
+	`,
 }
 
 // Open opens (creating if needed) the SQLite database at path and brings
