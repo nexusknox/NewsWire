@@ -10,8 +10,22 @@
   <header class="site-header">
     <div class="container">
       <a class="logo" href="/">NewsWire</a>
+      <form class="search-form" action="/search" method="get" role="search">
+        <label class="visually-hidden" for="site-search">Search articles</label>
+        <input id="site-search" type="search" name="q" value="{{.Query}}" maxlength="200" placeholder="Search news">
+        <button class="button" type="submit">Search</button>
+      </form>
       {{if .Admin}}<nav class="admin-nav"><span>Admin</span> <a href="/admin/sources">Sources</a></nav>{{end}}
     </div>
+    {{if .NavCategories}}
+    <nav class="category-nav" aria-label="Categories">
+      <div class="container">
+        <a href="/"{{if eq .Active "home"}} aria-current="page"{{end}}>All news</a>
+        {{range .NavCategories}}<a href="/category/{{.Slug}}"{{if eq $.Active .Slug}} aria-current="page"{{end}}>{{.Name}}</a>
+        {{end}}
+      </div>
+    </nav>
+    {{end}}
   </header>
   <main class="container">
     {{template "content" .}}

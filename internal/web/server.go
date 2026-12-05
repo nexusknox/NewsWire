@@ -3,15 +3,21 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
 	"log"
+	"maps"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"newswire/internal/collector"
 	"newswire/internal/db"
@@ -41,8 +47,8 @@ var templateFuncs = template.FuncMap{
 // with the SSRF-guarded default fetcher.
 func New(db *sql.DB, admin AdminCredentials) (*Server, error) {
 	pages := make(map[string]*template.Template)
-	for _, page := range []string{"home.html", "error.html", "admin_sources.html", "admin_source_form.html", "admin_fetch.html"} {
-		t, err := template.New(page).Funcs(templateFuncs).ParseFS(templateFS, "templates/layout.html", "templates/"+page)
+	for _, page := range []string{"home.html", "search.html", "error.html", "admin_sources.html", "admin_source_form.html", "admin_fetch.html"} {
+		t, err := template.New(page).Funcs(templateFuncs).ParseFS(templateFS, "templates/layout.html", "templates/feed.html", "templates/"+page)
 		if err != nil {
 			return nil, fmt.Errorf("web: parse template %s: %w", page, err)
 		}
@@ -76,6 +82,8 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("GET /{$}", s.handleHome)
+	mux.HandleFunc("GET /category/{slug}", s.handleCategory)
+	mux.HandleFunc("GET /search", s.handleSearch)
 	s.registerAdminRoutes(mux)
 	mux.HandleFunc("/", s.handleNotFound)
 
@@ -87,59 +95,188 @@ func (s *Server) Routes() http.Handler {
 	return logRequests(csrf.Handler(mux))
 }
 
-// articlesPerPage is how many articles the homepage shows per page.
+// articlesPerPage is how many articles a feed page shows.
 const articlesPerPage = 20
 
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
-	page := 1
-	if raw := r.URL.Query().Get("page"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 {
-			s.renderError(w, http.StatusBadRequest, "The page number must be a whole number of 1 or more.")
-			return
-		}
-		page = n
+	page, ok := s.pageParam(w, r)
+	if !ok {
+		return
+	}
+	data, ok := s.loadFeed(w, r, page, feedSource{
+		count: func(ctx context.Context) (int, error) { return db.CountArticles(ctx, s.db) },
+		list: func(ctx context.Context, limit, offset int) ([]db.FeedArticle, error) {
+			return db.ListLatestArticles(ctx, s.db, limit, offset)
+		},
+		pageURL: func(p int) string { return "/?page=" + strconv.Itoa(p) },
+	})
+	if !ok {
+		return
+	}
+	data["Title"] = titleWithPage("Latest News", page)
+	data["Heading"] = "Latest News"
+	data["Active"] = "home"
+	data["EmptyMessage"] = "No articles yet. Once sources are added and fetched in the admin area, the latest news will appear here."
+	s.render(w, http.StatusOK, "home.html", data)
+}
+
+func (s *Server) handleCategory(w http.ResponseWriter, r *http.Request) {
+	cat, err := db.GetCategoryBySlug(r.Context(), s.db, r.PathValue("slug"))
+	if errors.Is(err, db.ErrNotFound) {
+		s.renderError(w, http.StatusNotFound, "That category does not exist.")
+		return
+	}
+	if err != nil {
+		log.Printf("web: get category: %v", err)
+		s.renderError(w, http.StatusInternalServerError, "The category could not be loaded.")
+		return
 	}
 
-	total, err := db.CountArticles(r.Context(), s.db)
+	page, ok := s.pageParam(w, r)
+	if !ok {
+		return
+	}
+	data, ok := s.loadFeed(w, r, page, feedSource{
+		count: func(ctx context.Context) (int, error) { return db.CountArticlesInCategory(ctx, s.db, cat.ID) },
+		list: func(ctx context.Context, limit, offset int) ([]db.FeedArticle, error) {
+			return db.ListArticlesInCategory(ctx, s.db, cat.ID, limit, offset)
+		},
+		pageURL: func(p int) string { return "/category/" + url.PathEscape(cat.Slug) + "?page=" + strconv.Itoa(p) },
+	})
+	if !ok {
+		return
+	}
+	data["Title"] = titleWithPage(cat.Name, page)
+	data["Heading"] = cat.Name
+	data["Active"] = cat.Slug
+	data["EmptyMessage"] = "No " + cat.Name + " articles yet. Articles appear here once a source in this category has been fetched."
+	s.render(w, http.StatusOK, "home.html", data)
+}
+
+// maxSearchQueryLength is the longest search input accepted, in characters.
+const maxSearchQueryLength = 200
+
+func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if !utf8.ValidString(query) {
+		s.renderError(w, http.StatusBadRequest, "The search text is not valid text.")
+		return
+	}
+	if utf8.RuneCountInString(query) > maxSearchQueryLength {
+		s.renderError(w, http.StatusBadRequest,
+			fmt.Sprintf("Search text can be at most %d characters long.", maxSearchQueryLength))
+		return
+	}
+
+	data := map[string]any{
+		"Title":          "Search",
+		"Active":         "search",
+		"Query":          query,
+		"MaxQueryLength": maxSearchQueryLength,
+	}
+	terms := db.SearchTerms(query)
+	switch {
+	case query == "":
+		data["Notice"] = "Enter a word or phrase to search article titles and summaries."
+		s.render(w, http.StatusOK, "search.html", data)
+		return
+	case len(terms) == 0:
+		data["Notice"] = "Your search needs at least one letter or number."
+		s.render(w, http.StatusOK, "search.html", data)
+		return
+	}
+
+	page, ok := s.pageParam(w, r)
+	if !ok {
+		return
+	}
+	feed, ok := s.loadFeed(w, r, page, feedSource{
+		count: func(ctx context.Context) (int, error) { return db.CountSearchResults(ctx, s.db, terms) },
+		list: func(ctx context.Context, limit, offset int) ([]db.FeedArticle, error) {
+			return db.SearchArticles(ctx, s.db, terms, limit, offset)
+		},
+		pageURL: func(p int) string {
+			return "/search?" + url.Values{"q": {query}, "page": {strconv.Itoa(p)}}.Encode()
+		},
+	})
+	if !ok {
+		return
+	}
+	maps.Copy(data, feed)
+	data["Title"] = titleWithPage("Search: "+query, page)
+	data["EmptyMessage"] = "No articles match your search. Try fewer or different words."
+	s.render(w, http.StatusOK, "search.html", data)
+}
+
+// pageParam reads the optional ?page= parameter. On invalid input it
+// renders a 400 page and returns ok == false.
+func (s *Server) pageParam(w http.ResponseWriter, r *http.Request) (page int, ok bool) {
+	raw := r.URL.Query().Get("page")
+	if raw == "" {
+		return 1, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		s.renderError(w, http.StatusBadRequest, "The page number must be a whole number of 1 or more.")
+		return 0, false
+	}
+	return n, true
+}
+
+// feedSource describes one paginated list of articles: how to count it,
+// how to read a page of it, and the URL of a given page.
+type feedSource struct {
+	count   func(ctx context.Context) (int, error)
+	list    func(ctx context.Context, limit, offset int) ([]db.FeedArticle, error)
+	pageURL func(page int) string
+}
+
+// loadFeed reads one page of src and returns the template data the "feed"
+// template needs. It renders an error page and returns ok == false if the
+// page doesn't exist or the database fails.
+func (s *Server) loadFeed(w http.ResponseWriter, r *http.Request, page int, src feedSource) (map[string]any, bool) {
+	total, err := src.count(r.Context())
 	if err != nil {
 		log.Printf("web: count articles: %v", err)
-		s.renderError(w, http.StatusInternalServerError, "The news feed could not be loaded.")
-		return
+		s.renderError(w, http.StatusInternalServerError, "The articles could not be loaded.")
+		return nil, false
 	}
 	totalPages := max(1, (total+articlesPerPage-1)/articlesPerPage)
 	if page > totalPages {
-		s.renderError(w, http.StatusNotFound, "That page of the news feed does not exist.")
-		return
+		s.renderError(w, http.StatusNotFound, "That page does not exist.")
+		return nil, false
 	}
 
-	articles, err := db.ListLatestArticles(r.Context(), s.db, articlesPerPage, (page-1)*articlesPerPage)
+	articles, err := src.list(r.Context(), articlesPerPage, (page-1)*articlesPerPage)
 	if err != nil {
 		log.Printf("web: list articles: %v", err)
-		s.renderError(w, http.StatusInternalServerError, "The news feed could not be loaded.")
-		return
+		s.renderError(w, http.StatusInternalServerError, "The articles could not be loaded.")
+		return nil, false
 	}
 
-	title := "Latest News"
-	if page > 1 {
-		title = fmt.Sprintf("Latest News – Page %d", page)
-	}
-	s.render(w, http.StatusOK, "home.html", map[string]any{
-		"Title":      title,
+	data := map[string]any{
 		"Articles":   articles,
+		"Total":      total,
 		"Page":       page,
 		"TotalPages": totalPages,
-		"PrevPage":   page - 1, // 0 means there is no previous page
-		"NextPage":   nextPage(page, totalPages),
-	})
+		"PrevURL":    "",
+		"NextURL":    "",
+	}
+	if page > 1 {
+		data["PrevURL"] = src.pageURL(page - 1)
+	}
+	if page < totalPages {
+		data["NextURL"] = src.pageURL(page + 1)
+	}
+	return data, true
 }
 
-// nextPage returns the page after page, or 0 when page is the last one.
-func nextPage(page, totalPages int) int {
-	if page >= totalPages {
-		return 0
+// titleWithPage adds the page number to a browser-tab title after page 1.
+func titleWithPage(title string, page int) string {
+	if page > 1 {
+		return fmt.Sprintf("%s – Page %d", title, page)
 	}
-	return page + 1
+	return title
 }
 
 func (s *Server) handleNotFound(w http.ResponseWriter, r *http.Request) {
@@ -163,6 +300,9 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, data any
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
+	if m, ok := data.(map[string]any); ok {
+		s.addLayoutData(m)
+	}
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, "layout", data); err != nil {
 		log.Printf("web: render %s: %v", page, err)
@@ -172,6 +312,27 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, data any
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	buf.WriteTo(w)
+}
+
+// addLayoutData fills in the values the shared layout reads, so every page
+// gets the category navigation and handlers only set what they use.
+func (s *Server) addLayoutData(data map[string]any) {
+	for _, key := range []string{"Active", "Query"} {
+		if _, ok := data[key]; !ok {
+			data[key] = ""
+		}
+	}
+	if _, ok := data["NavCategories"]; ok || s.db == nil {
+		return
+	}
+	// The navigation is a convenience: if it can't be loaded the page is
+	// still shown, just without it.
+	cats, err := db.ListCategories(context.Background(), s.db)
+	if err != nil {
+		log.Printf("web: list categories for navigation: %v", err)
+		return
+	}
+	data["NavCategories"] = cats
 }
 
 type statusRecorder struct {

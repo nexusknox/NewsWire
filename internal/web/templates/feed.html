@@ -1,0 +1,36 @@
+{{/* "feed" renders a list of articles and its pagination. It expects
+     .Articles, .EmptyMessage, .Page, .TotalPages, .PrevURL and .NextURL. */}}
+{{define "feed"}}
+<section class="feed">
+  {{range .Articles}}
+  <article class="article{{if .ImageURL}} has-thumb{{end}}">
+    {{if .ImageURL}}
+    <a class="article-thumb" href="{{.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+      <img src="{{.ImageURL}}" alt="" loading="lazy" referrerpolicy="no-referrer">
+    </a>
+    {{end}}
+    <div class="article-body">
+      <h2 class="article-title">
+        <a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}<span class="visually-hidden"> (opens in a new tab)</span></a>
+      </h2>
+      {{if .Description}}<p class="article-description">{{.Description}}</p>{{end}}
+      <p class="article-meta">
+        <span class="article-source">{{.SourceName}}</span>
+        {{if not .PublishedAt.IsZero}} &middot;
+        <time datetime="{{.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.PublishedAt.Format "Jan 2, 2006 15:04 UTC"}}</time>
+        {{end}}
+      </p>
+    </div>
+  </article>
+  {{else}}
+  <p class="empty">{{.EmptyMessage}}</p>
+  {{end}}
+</section>
+{{if gt .TotalPages 1}}
+<nav class="pagination" aria-label="Result pages">
+  {{if .PrevURL}}<a class="button button-secondary" href="{{.PrevURL}}" rel="prev">&larr; Newer</a>{{else}}<span></span>{{end}}
+  <span class="page-status">Page {{.Page}} of {{.TotalPages}}</span>
+  {{if .NextURL}}<a class="button button-secondary" href="{{.NextURL}}" rel="next">Older &rarr;</a>{{else}}<span></span>{{end}}
+</nav>
+{{end}}
+{{end}}
