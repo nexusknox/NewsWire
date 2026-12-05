@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestLoadDefaults(t *testing.T) {
 	t.Setenv("NEWSWIRE_ADDR", "")
@@ -48,5 +51,41 @@ func TestLoadRejectsBadAddr(t *testing.T) {
 	t.Setenv("NEWSWIRE_ADDR", "8080")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected error for address without port separator")
+	}
+}
+
+func TestFetchInterval(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want time.Duration
+	}{
+		{"", DefaultFetchInterval},
+		{"  ", DefaultFetchInterval},
+		{"30m", 30 * time.Minute},
+		{"1h30m", 90 * time.Minute},
+		{"1m", time.Minute},
+		{"24h", 24 * time.Hour},
+		{"off", 0},
+		{"OFF", 0},
+		{"0", 0},
+	}
+	for _, c := range cases {
+		t.Setenv("NEWSWIRE_FETCH_INTERVAL", c.raw)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("%q: %v", c.raw, err)
+		}
+		if cfg.FetchInterval != c.want {
+			t.Errorf("%q: got %s, want %s", c.raw, cfg.FetchInterval, c.want)
+		}
+	}
+}
+
+func TestFetchIntervalRejectsBadValues(t *testing.T) {
+	for _, raw := range []string{"15", "soon", "30s", "25h", "-5m"} {
+		t.Setenv("NEWSWIRE_FETCH_INTERVAL", raw)
+		if _, err := Load(); err == nil {
+			t.Errorf("%q: expected error", raw)
+		}
 	}
 }
