@@ -116,8 +116,14 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 		}
 	}
 
+	// _txlock=immediate makes every transaction take the write lock at
+	// BEGIN. A deferred transaction that reads first and then writes can't
+	// wait for the lock if another connection wrote in between; SQLite
+	// fails it at once with SQLITE_BUSY. Taking the lock up front lets
+	// busy_timeout queue concurrent writers (such as parallel feed fetches)
+	// instead. Plain queries outside transactions are unaffected.
 	dsn := "file:" + filepath.ToSlash(path) +
-		"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+		"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate"
 	conn, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("db: open %q: %w", path, err)
