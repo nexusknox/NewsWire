@@ -82,12 +82,15 @@ type FeedArticle struct {
 	SourceName  string
 }
 
+// feedColumns are the columns scanned by scanFeedArticles, in order.
+const feedColumns = `a.id, a.title, a.description, a.url, a.image_url, a.published_at, s.name`
+
 // ListLatestArticles returns up to limit articles, newest publication date
 // first, skipping the first offset. Articles published at the same moment
 // are ordered newest-inserted first so pages are stable.
 func ListLatestArticles(ctx context.Context, conn *sql.DB, limit, offset int) ([]FeedArticle, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT a.id, a.title, a.description, a.url, a.image_url, a.published_at, s.name
+		SELECT `+feedColumns+`
 		FROM articles a
 		JOIN sources s ON s.id = a.source_id
 		ORDER BY a.published_at DESC, a.id DESC
@@ -95,6 +98,12 @@ func ListLatestArticles(ctx context.Context, conn *sql.DB, limit, offset int) ([
 	if err != nil {
 		return nil, fmt.Errorf("db: list articles: %w", err)
 	}
+	return scanFeedArticles(rows)
+}
+
+// scanFeedArticles reads every row of a query selecting feedColumns and
+// closes rows.
+func scanFeedArticles(rows *sql.Rows) ([]FeedArticle, error) {
 	defer rows.Close()
 
 	var articles []FeedArticle
@@ -110,7 +119,7 @@ func ListLatestArticles(ctx context.Context, conn *sql.DB, limit, offset int) ([
 		articles = append(articles, a)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("db: list articles: %w", err)
+		return nil, fmt.Errorf("db: read articles: %w", err)
 	}
 	return articles, nil
 }
