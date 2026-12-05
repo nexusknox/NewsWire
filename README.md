@@ -8,9 +8,9 @@ It runs as one binary with no external services: templates, CSS and
 JavaScript are embedded, and SQLite is compiled in (pure Go, no C compiler
 needed).
 
-> **Status:** in development. Feed management, article collection, the news
-> feed, categories and search work today. Automatic scheduled collection is
-> planned; for now articles are fetched from the admin area.
+> **Status:** in development. Feed management, automatic background
+> collection, the news feed, categories and search work today. Layout
+> polish and a final reliability review are planned.
 
 ## Features
 
@@ -20,8 +20,12 @@ needed).
   Entertainment and World News. A source's category applies to all its
   articles.
 - **Search** — ranked full-text search over article titles and descriptions.
+- **Automatic collection** — every enabled feed is fetched in the background
+  shortly after start-up and then every 15 minutes (configurable). Several
+  feeds are fetched at once, a broken feed never stops the others, and the
+  website stays responsive while fetching.
 - **Admin area** — add, edit, enable/disable and delete feeds, and fetch new
-  articles for one source or all of them.
+  articles on demand for one source or all of them.
 - **Safe fetching** — feed requests refuse private and internal network
   addresses, have a timeout and a size limit, and duplicate articles are
   skipped.
@@ -45,6 +49,9 @@ On Windows PowerShell, set the variable with
 Open <http://localhost:8080>. The database is created in `data/newswire.db`
 on first start.
 
+Stop the server with Ctrl+C. It stops accepting requests, cancels any
+background collection in progress and closes the database before exiting.
+
 To build a standalone binary instead:
 
 ```sh
@@ -59,15 +66,19 @@ go build -o newswire ./cmd/newswire
 2. **Add a source:** choose *Add source*, enter a name, the feed URL (RSS or
    Atom, e.g. `https://feeds.bbci.co.uk/news/technology/rss.xml`) and a
    category.
-3. **Fetch articles:** use *Fetch* next to a source, or *Fetch all feeds* to update
-   every enabled source. The sources list shows when each one was last
-   fetched and any error.
+3. **Wait for articles:** new sources are picked up by the next background
+   collection (the first one runs about 5 seconds after start-up, then every
+   `NEWSWIRE_FETCH_INTERVAL`). To fetch right away, use *Fetch* next to a
+   source or *Fetch all feeds*. The sources list shows when each one was
+   last fetched and any error.
 4. **Read the news:** go back to the homepage. Use the category bar to
    filter, or the search box to find articles by words in their title or
    description.
 
 Disabling a source stops future fetches; its existing articles stay in the
-feed.
+feed. A source is never fetched twice at the same time: if you press *Fetch*
+while a background collection is fetching it, the results page marks it as
+*Skipped*.
 
 ### Searching
 
@@ -87,6 +98,7 @@ All settings are environment variables.
 | `NEWSWIRE_DB_PATH`        | `data/newswire.db` | SQLite database file                             |
 | `NEWSWIRE_ADMIN_USER`     | `admin`            | Admin username                                   |
 | `NEWSWIRE_ADMIN_PASSWORD` | *(none)*           | Admin password; the admin area is off when unset |
+| `NEWSWIRE_FETCH_INTERVAL` | `15m`              | Background collection interval, from `1m` to `24h` (e.g. `30m`, `1h`); `off` disables it |
 
 The admin area uses HTTP basic authentication. Outside local use, run
 NewsWire behind HTTPS so the password is not sent in clear text.
