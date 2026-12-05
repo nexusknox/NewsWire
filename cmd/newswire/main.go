@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
+	"newswire/internal/collector"
 	"newswire/internal/config"
 	"newswire/internal/db"
 	"newswire/internal/web"
@@ -50,6 +52,25 @@ func run() error {
 	if cfg.AdminPassword == "" {
 		log.Println("admin interface disabled: set NEWSWIRE_ADMIN_PASSWORD to enable /admin")
 	}
+
+	// Background collection shares the admin's collector, so a scheduled run
+	// and a manual fetch never fetch the same source at once. It stops when
+	// ctx is cancelled (Ctrl+C or SIGTERM).
+	var background sync.WaitGroup
+	if cfg.FetchInterval > 0 {
+		scheduler := collector.NewScheduler(app.Collector(), cfg.FetchInterval)
+		background.Add(1)
+		go func() {
+			defer background.Done()
+			scheduler.Run(ctx)
+		}()
+	} else {
+		log.Println("automatic collection disabled (NEWSWIRE_FETCH_INTERVAL=off); fetch from /admin instead")
+	}
+	// Wait for the scheduler to finish before the deferred conn.Close runs,
+	// so no collection writes to a closed database.
+	defer background.Wait()
+	defer stop() // cancels ctx if the server exits on its own, stopping the scheduler
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,

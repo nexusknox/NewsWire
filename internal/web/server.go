@@ -62,6 +62,11 @@ func New(db *sql.DB, admin AdminCredentials) (*Server, error) {
 	}, nil
 }
 
+// Collector returns the collector used for manual fetches from the admin
+// interface. The background scheduler must share it so that the two never
+// fetch the same source at the same time.
+func (s *Server) Collector() *collector.Collector { return s.collector }
+
 // formatTime renders a stored RFC 3339 timestamp for display, or returns
 // the input unchanged if it can't be parsed.
 func formatTime(s string) string {
