@@ -1,0 +1,123 @@
+# NewsWire
+
+NewsWire is a self-hosted news aggregator written in Go. It collects articles
+from RSS and Atom feeds you choose, stores them in SQLite and shows them as a
+single news feed with categories and full-text search.
+
+It runs as one binary with no external services: templates, CSS and
+JavaScript are embedded, and SQLite is compiled in (pure Go, no C compiler
+needed).
+
+> **Status:** in development. Feed management, article collection, the news
+> feed, categories and search work today. Automatic scheduled collection is
+> planned; for now articles are fetched from the admin area.
+
+## Features
+
+- **News feed** — the latest articles from every source, newest first, 20 per
+  page, each linking to the original publisher.
+- **Categories** — Technology, Business, Politics, Science, Sports,
+  Entertainment and World News. A source's category applies to all its
+  articles.
+- **Search** — ranked full-text search over article titles and descriptions.
+- **Admin area** — add, edit, enable/disable and delete feeds, and fetch new
+  articles for one source or all of them.
+- **Safe fetching** — feed requests refuse private and internal network
+  addresses, have a timeout and a size limit, and duplicate articles are
+  skipped.
+
+## Requirements
+
+- [Go](https://go.dev/dl/) 1.26 or newer
+
+## Quick start
+
+```sh
+# Choose an admin password (the admin area is disabled without one)
+export NEWSWIRE_ADMIN_PASSWORD='choose-a-strong-password'
+
+go run ./cmd/newswire
+```
+
+On Windows PowerShell, set the variable with
+`$env:NEWSWIRE_ADMIN_PASSWORD = 'choose-a-strong-password'`.
+
+Open <http://localhost:8080>. The database is created in `data/newswire.db`
+on first start.
+
+To build a standalone binary instead:
+
+```sh
+go build -o newswire ./cmd/newswire
+./newswire
+```
+
+## Using NewsWire
+
+1. **Open the admin area** at <http://localhost:8080/admin> and sign in with
+   username `admin` (or `NEWSWIRE_ADMIN_USER`) and your admin password.
+2. **Add a source:** choose *Add source*, enter a name, the feed URL (RSS or
+   Atom, e.g. `https://feeds.bbci.co.uk/news/technology/rss.xml`) and a
+   category.
+3. **Fetch articles:** use *Fetch* next to a source, or *Fetch all feeds* to update
+   every enabled source. The sources list shows when each one was last
+   fetched and any error.
+4. **Read the news:** go back to the homepage. Use the category bar to
+   filter, or the search box to find articles by words in their title or
+   description.
+
+Disabling a source stops future fetches; its existing articles stay in the
+feed.
+
+### Searching
+
+- Every word must appear, and words match by their beginning, so `econ` finds
+  "economy".
+- Accents are ignored (`cafe` finds "café").
+- Results are ranked by relevance, with matches in titles counting more.
+- Quotes, `*`, `OR` and similar are treated as ordinary text.
+
+## Configuration
+
+All settings are environment variables.
+
+| Variable                  | Default            | Purpose                                          |
+|---------------------------|--------------------|--------------------------------------------------|
+| `NEWSWIRE_ADDR`           | `:8080`            | Listen address in `host:port` form               |
+| `NEWSWIRE_DB_PATH`        | `data/newswire.db` | SQLite database file                             |
+| `NEWSWIRE_ADMIN_USER`     | `admin`            | Admin username                                   |
+| `NEWSWIRE_ADMIN_PASSWORD` | *(none)*           | Admin password; the admin area is off when unset |
+
+The admin area uses HTTP basic authentication. Outside local use, run
+NewsWire behind HTTPS so the password is not sent in clear text.
+
+## Pages
+
+| URL                  | Description                     |
+|----------------------|---------------------------------|
+| `/`                  | Latest articles (`?page=N`)     |
+| `/category/{slug}`   | Articles in one category        |
+| `/search?q=…`        | Search results                  |
+| `/admin/sources`     | Manage feeds (admin only)       |
+
+## Tests
+
+```sh
+go vet ./...
+go test ./...
+```
+
+Tests use temporary databases and local test servers; they make no network
+requests to real feeds.
+
+## Project layout
+
+```text
+cmd/newswire/       program entry point: config, database, HTTP server
+internal/config/    environment variable settings
+internal/db/        SQLite schema, migrations and queries
+internal/feeds/     feed fetching and RSS/Atom parsing
+internal/collector/ fetches sources and stores new articles
+internal/netguard/  blocks requests to private network addresses
+internal/web/       HTTP handlers, templates and static files
+```
