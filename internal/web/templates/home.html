@@ -1,17 +1,35 @@
 {{define "content"}}
-<h1 class="page-title">{{.Title}}</h1>
+<h1 class="page-title">Latest News</h1>
 <section class="feed">
   {{range .Articles}}
-  <article class="article">
-    <h2 class="article-title">{{.Title}}</h2>
-    <p class="article-description">{{.Description}}</p>
-    <p class="article-meta">
-      <span>{{.Source}}</span> &middot;
-      <time datetime="{{.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.PublishedAt.Format "Jan 2, 2006 15:04"}}</time>
-    </p>
+  <article class="article{{if .ImageURL}} has-thumb{{end}}">
+    {{if .ImageURL}}
+    <a class="article-thumb" href="{{.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+      <img src="{{.ImageURL}}" alt="" loading="lazy" referrerpolicy="no-referrer">
+    </a>
+    {{end}}
+    <div class="article-body">
+      <h2 class="article-title">
+        <a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}<span class="visually-hidden"> (opens in a new tab)</span></a>
+      </h2>
+      {{if .Description}}<p class="article-description">{{.Description}}</p>{{end}}
+      <p class="article-meta">
+        <span class="article-source">{{.SourceName}}</span>
+        {{if not .PublishedAt.IsZero}} &middot;
+        <time datetime="{{.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.PublishedAt.Format "Jan 2, 2006 15:04 UTC"}}</time>
+        {{end}}
+      </p>
+    </div>
   </article>
   {{else}}
-  <p class="empty">No articles yet.</p>
+  <p class="empty">No articles yet. Once sources are added and fetched in the admin area, the latest news will appear here.</p>
   {{end}}
 </section>
+{{if gt .TotalPages 1}}
+<nav class="pagination" aria-label="News feed pages">
+  {{if .PrevPage}}<a class="button button-secondary" href="/?page={{.PrevPage}}" rel="prev">&larr; Newer</a>{{else}}<span></span>{{end}}
+  <span class="page-status">Page {{.Page}} of {{.TotalPages}}</span>
+  {{if .NextPage}}<a class="button button-secondary" href="/?page={{.NextPage}}" rel="next">Older &rarr;</a>{{else}}<span></span>{{end}}
+</nav>
+{{end}}
 {{end}}

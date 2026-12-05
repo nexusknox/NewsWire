@@ -10,9 +10,11 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"strconv"
 	"time"
 
 	"newswire/internal/collector"
+	"newswire/internal/db"
 	"newswire/internal/feeds"
 )
 
@@ -85,25 +87,59 @@ func (s *Server) Routes() http.Handler {
 	return logRequests(csrf.Handler(mux))
 }
 
-// placeholderArticle is temporary sample data until real articles exist.
-type placeholderArticle struct {
-	Title       string
-	Description string
-	Source      string
-	PublishedAt time.Time
-}
+// articlesPerPage is how many articles the homepage shows per page.
+const articlesPerPage = 20
 
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
-	now := time.Now()
-	articles := []placeholderArticle{
-		{"Welcome to NewsWire", "Your news feed will appear here once RSS sources are added.", "NewsWire", now},
-		{"Sample headline: markets open higher", "This is placeholder content used to preview the layout.", "Example Business", now.Add(-time.Hour)},
-		{"Sample headline: new space telescope images released", "This is placeholder content used to preview the layout.", "Example Science", now.Add(-3 * time.Hour)},
+	page := 1
+	if raw := r.URL.Query().Get("page"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			s.renderError(w, http.StatusBadRequest, "The page number must be a whole number of 1 or more.")
+			return
+		}
+		page = n
+	}
+
+	total, err := db.CountArticles(r.Context(), s.db)
+	if err != nil {
+		log.Printf("web: count articles: %v", err)
+		s.renderError(w, http.StatusInternalServerError, "The news feed could not be loaded.")
+		return
+	}
+	totalPages := max(1, (total+articlesPerPage-1)/articlesPerPage)
+	if page > totalPages {
+		s.renderError(w, http.StatusNotFound, "That page of the news feed does not exist.")
+		return
+	}
+
+	articles, err := db.ListLatestArticles(r.Context(), s.db, articlesPerPage, (page-1)*articlesPerPage)
+	if err != nil {
+		log.Printf("web: list articles: %v", err)
+		s.renderError(w, http.StatusInternalServerError, "The news feed could not be loaded.")
+		return
+	}
+
+	title := "Latest News"
+	if page > 1 {
+		title = fmt.Sprintf("Latest News – Page %d", page)
 	}
 	s.render(w, http.StatusOK, "home.html", map[string]any{
-		"Title":    "Latest News",
-		"Articles": articles,
+		"Title":      title,
+		"Articles":   articles,
+		"Page":       page,
+		"TotalPages": totalPages,
+		"PrevPage":   page - 1, // 0 means there is no previous page
+		"NextPage":   nextPage(page, totalPages),
 	})
+}
+
+// nextPage returns the page after page, or 0 when page is the last one.
+func nextPage(page, totalPages int) int {
+	if page >= totalPages {
+		return 0
+	}
+	return page + 1
 }
 
 func (s *Server) handleNotFound(w http.ResponseWriter, r *http.Request) {

@@ -31,7 +31,7 @@ func get(t *testing.T, url string) (*http.Response, string) {
 }
 
 func TestHomepage(t *testing.T) {
-	ts := newTestServer(t)
+	ts, _ := newAdminTestServer(t)
 	resp, body := get(t, ts.URL+"/")
 
 	if resp.StatusCode != http.StatusOK {
@@ -40,7 +40,7 @@ func TestHomepage(t *testing.T) {
 	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
 		t.Errorf("Content-Type = %q, want text/html", ct)
 	}
-	for _, want := range []string{"<title>Latest News · NewsWire</title>", "Welcome to NewsWire", `href="/static/css/style.css"`} {
+	for _, want := range []string{"<title>Latest News · NewsWire</title>", "No articles yet", `href="/static/css/style.css"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("homepage missing %q", want)
 		}
