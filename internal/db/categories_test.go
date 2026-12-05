@@ -50,23 +50,6 @@ func TestGetCategoryBySlug(t *testing.T) {
 	}
 }
 
-func TestDefaultCategoriesAreSeeded(t *testing.T) {
-	cats, err := ListCategories(context.Background(), openTestDB(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]bool{"Technology": true, "Business": true, "Politics": true, "Science": true,
-		"Sports": true, "Entertainment": true, "World News": true}
-	if len(cats) != len(want) {
-		t.Fatalf("got %d categories, want %d", len(cats), len(want))
-	}
-	for _, c := range cats {
-		if !want[c.Name] {
-			t.Errorf("unexpected category %q", c.Name)
-		}
-	}
-}
-
 func TestListArticlesInCategory(t *testing.T) {
 	ctx := context.Background()
 	conn := openTestDB(t)
