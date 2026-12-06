@@ -132,6 +132,13 @@ func (c *Collector) CollectSource(ctx context.Context, id int64) (Result, error)
 
 func (c *Collector) collect(ctx context.Context, src db.Source) (res Result) {
 	res = Result{SourceID: src.ID, SourceName: src.Name}
+	// A collection cancelled while this source was still queued (server
+	// shutting down, admin closed the page) never starts it, and doesn't
+	// touch the source's last-fetch status.
+	if err := ctx.Err(); err != nil {
+		res.Err = err
+		return res
+	}
 	if !c.claim(src.ID) {
 		res.Err = ErrInProgress
 		log.Printf("collector: source %d (%s): skipped, already being fetched", src.ID, src.Name)
@@ -146,6 +153,12 @@ func (c *Collector) collect(ctx context.Context, src db.Source) (res Result) {
 	defer func() {
 		if p := recover(); p != nil {
 			res.Err = fmt.Errorf("internal error while processing feed: %v", p)
+		}
+		if errors.Is(ctx.Err(), context.Canceled) {
+			// Interrupted, not a problem with the feed: keep the previous
+			// status instead of saving "context canceled" as its error.
+			log.Printf("collector: source %d (%s): interrupted: %v", src.ID, src.Name, res.Err)
+			return
 		}
 		c.record(src, fetchedAt, res)
 	}()

@@ -203,3 +203,55 @@ func TestPublishedAt(t *testing.T) {
 		t.Errorf("far future date = %v", got)
 	}
 }
+
+// cancelWaitFetcher waits until its context is cancelled, like a slow feed
+// interrupted by shutdown.
+type cancelWaitFetcher struct{ started chan struct{} }
+
+func (f cancelWaitFetcher) Fetch(ctx context.Context, _ string) ([]feeds.Item, error) {
+	f.started <- struct{}{}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// Cancelling a collection (shutdown, or the admin leaving the page) must
+// not overwrite each source's last fetch status with "context canceled",
+// and sources still waiting their turn must not be started.
+func TestCancelledCollectionKeepsSourceStatus(t *testing.T) {
+	conn := openDB(t)
+	ids := make([]int64, concurrency+3) // more sources than run at once
+	for i := range ids {
+		ids[i] = addSource(t, conn, "Slow", "https://example.com/feed"+string(rune('a'+i))+".xml", true)
+	}
+
+	f := cancelWaitFetcher{started: make(chan struct{}, len(ids))}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan []Result)
+	go func() {
+		results, _ := New(conn, f).CollectAll(ctx)
+		done <- results
+	}()
+	for range concurrency {
+		<-f.started
+	}
+	cancel()
+
+	results := <-done
+	if n := len(f.started); n != 0 {
+		t.Errorf("%d queued sources were started after cancellation", n)
+	}
+	for _, r := range results {
+		if !errors.Is(r.Err, context.Canceled) {
+			t.Errorf("source %d: err = %v, want context.Canceled", r.SourceID, r.Err)
+		}
+	}
+	for _, id := range ids {
+		src, err := db.GetSource(context.Background(), conn, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if src.LastFetchedAt != "" || src.LastFetchError != "" {
+			t.Errorf("source %d status overwritten: fetched=%q error=%q", id, src.LastFetchedAt, src.LastFetchError)
+		}
+	}
+}
