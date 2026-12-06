@@ -48,7 +48,7 @@ var templateFuncs = template.FuncMap{
 func New(db *sql.DB, admin AdminCredentials) (*Server, error) {
 	pages := make(map[string]*template.Template)
 	for _, page := range []string{"home.html", "search.html", "error.html", "admin_sources.html", "admin_source_form.html", "admin_fetch.html"} {
-		t, err := template.New(page).Funcs(templateFuncs).ParseFS(templateFS, "templates/layout.html", "templates/feed.html", "templates/"+page)
+		t, err := template.New(page).Funcs(templateFuncs).ParseFS(templateFS, "templates/layout.html", "templates/feed.html", "templates/sidebar.html", "templates/"+page)
 		if err != nil {
 			return nil, fmt.Errorf("web: parse template %s: %w", page, err)
 		}
@@ -122,6 +122,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	data["Heading"] = "Latest News"
 	data["Active"] = "home"
 	data["EmptyMessage"] = "No articles yet. Once sources are added and fetched in the admin area, the latest news will appear here."
+	s.addSidebar(r.Context(), data)
 	s.render(w, http.StatusOK, "home.html", data)
 }
 
@@ -155,6 +156,7 @@ func (s *Server) handleCategory(w http.ResponseWriter, r *http.Request) {
 	data["Heading"] = cat.Name
 	data["Active"] = cat.Slug
 	data["EmptyMessage"] = "No " + cat.Name + " articles yet. Articles appear here once a source in this category has been fetched."
+	s.addSidebar(r.Context(), data)
 	s.render(w, http.StatusOK, "home.html", data)
 }
 
@@ -210,6 +212,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	maps.Copy(data, feed)
 	data["Title"] = titleWithPage("Search: "+query, page)
 	data["EmptyMessage"] = "No articles match your search. Try fewer or different words."
+	s.addSidebar(r.Context(), data)
 	s.render(w, http.StatusOK, "search.html", data)
 }
 
@@ -338,6 +341,38 @@ func (s *Server) addLayoutData(data map[string]any) {
 		return
 	}
 	data["NavCategories"] = cats
+}
+
+// Sidebar limits: how many popular categories and sources are listed.
+const (
+	sidebarCategories = 7
+	sidebarSources    = 8
+)
+
+// sidebarData is what the feed pages' sidebar shows.
+type sidebarData struct {
+	Categories []db.CategoryCount
+	Sources    []db.SourceCount
+}
+
+// addSidebar loads the popular categories and sources shown beside the
+// news feed. Like the navigation it is a convenience: if it can't be loaded
+// the page is still shown, just without the sidebar.
+func (s *Server) addSidebar(ctx context.Context, data map[string]any) {
+	if s.db == nil {
+		return
+	}
+	cats, err := db.PopularCategories(ctx, s.db, sidebarCategories)
+	if err != nil {
+		log.Printf("web: load sidebar categories: %v", err)
+		return
+	}
+	srcs, err := db.TopSources(ctx, s.db, sidebarSources)
+	if err != nil {
+		log.Printf("web: load sidebar sources: %v", err)
+		return
+	}
+	data["Sidebar"] = sidebarData{Categories: cats, Sources: srcs}
 }
 
 type statusRecorder struct {

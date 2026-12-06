@@ -3,35 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
   <title>{{.Title}} · NewsWire</title>
   <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to main content</a>
   <header class="site-header">
-    <div class="container">
-      <a class="logo" href="/">NewsWire</a>
+    <div class="container header-bar">
+      <a class="logo" href="/"><span class="logo-mark" aria-hidden="true">N</span><span class="logo-text">NewsWire</span></a>
       <form class="search-form" action="/search" method="get" role="search">
         <label class="visually-hidden" for="site-search">Search articles</label>
-        <input id="site-search" type="search" name="q" value="{{.Query}}" maxlength="200" placeholder="Search news">
+        <input id="site-search" type="search" name="q" value="{{.Query}}" maxlength="200" placeholder="Search news" enterkeyhint="search">
         <button class="button" type="submit">Search</button>
       </form>
-      {{if .Admin}}<nav class="admin-nav"><span>Admin</span> <a href="/admin/sources">Sources</a></nav>{{end}}
+      {{if .Admin}}<nav class="admin-nav" aria-label="Admin"><span>Admin</span> <a href="/admin/sources">Sources</a></nav>{{end}}
     </div>
     {{if .NavCategories}}
     <nav class="category-nav" aria-label="Categories">
       <div class="container">
-        <a href="/"{{if eq .Active "home"}} aria-current="page"{{end}}>All news</a>
-        {{range .NavCategories}}<a href="/category/{{.Slug}}"{{if eq $.Active .Slug}} aria-current="page"{{end}}>{{.Name}}</a>
-        {{end}}
+        <ul class="category-list">
+          <li><a href="/"{{if eq .Active "home"}} aria-current="page"{{end}}>All news</a></li>
+          {{range .NavCategories}}<li><a href="/category/{{.Slug}}"{{if eq $.Active .Slug}} aria-current="page"{{end}}>{{.Name}}</a></li>
+          {{end}}
+        </ul>
       </div>
     </nav>
     {{end}}
   </header>
-  <main class="container">
-    {{template "content" .}}
+  <main id="main" class="container{{if .Sidebar}} has-sidebar{{end}}" tabindex="-1">
+    <div class="main-column">
+      {{template "content" .}}
+    </div>
+    {{if .Sidebar}}{{template "sidebar" .Sidebar}}{{end}}
   </main>
   <footer class="site-footer">
-    <div class="container">NewsWire &middot; RSS news aggregator</div>
+    <div class="container">NewsWire &middot; RSS news aggregator. Articles link to their original publishers.</div>
   </footer>
 </body>
 </html>{{end}}

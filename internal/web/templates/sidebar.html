@@ -1,0 +1,30 @@
+{{/* "sidebar" lists the categories and sources with the most articles.
+     It expects a sidebarData value. */}}
+{{define "sidebar"}}
+<aside class="sidebar" aria-label="Browse news">
+  <section class="sidebar-panel" aria-labelledby="sidebar-categories">
+    <h2 class="sidebar-title" id="sidebar-categories">Popular categories</h2>
+    {{if .Categories}}
+    <ul class="sidebar-list">
+      {{range .Categories}}
+      <li><a href="/category/{{.Slug}}">{{.Name}}</a> <span class="count" aria-label="{{.Articles}} articles">{{.Articles}}</span></li>
+      {{end}}
+    </ul>
+    {{else}}
+    <p class="sidebar-empty">Categories appear here once articles are collected.</p>
+    {{end}}
+  </section>
+  <section class="sidebar-panel" aria-labelledby="sidebar-sources">
+    <h2 class="sidebar-title" id="sidebar-sources">News sources</h2>
+    {{if .Sources}}
+    <ul class="sidebar-list">
+      {{range .Sources}}
+      <li>{{if .WebsiteURL}}<a href="{{.WebsiteURL}}" target="_blank" rel="noopener noreferrer">{{.Name}}<span class="visually-hidden"> (opens in a new tab)</span></a>{{else}}<span>{{.Name}}</span>{{end}} <span class="count" aria-label="{{.Articles}} articles">{{.Articles}}</span></li>
+      {{end}}
+    </ul>
+    {{else}}
+    <p class="sidebar-empty">No sources have been fetched yet.</p>
+    {{end}}
+  </section>
+</aside>
+{{end}}
