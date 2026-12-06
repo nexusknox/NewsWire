@@ -108,7 +108,26 @@ func (s *Server) Routes() http.Handler {
 	// rejects unsafe (POST, etc.) requests coming from another origin,
 	// using the Sec-Fetch-Site and Origin headers browsers send.
 	csrf := http.NewCrossOriginProtection()
-	return logRequests(csrf.Handler(mux))
+	return logRequests(securityHeaders(csrf.Handler(mux)))
+}
+
+// contentSecurityPolicy allows only NewsWire's own scripts, styles and
+// forms. Article thumbnails are hot-linked from publishers, so images may
+// come from any web origin. If feed content ever slipped past template
+// escaping, injected scripts still would not run.
+const contentSecurityPolicy = "default-src 'self'; img-src 'self' https: http: data:; " +
+	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// securityHeaders adds browser hardening headers to every response.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		h.Set("X-Frame-Options", "DENY") // for browsers without frame-ancestors
+		next.ServeHTTP(w, r)
+	})
 }
 
 // articlesPerPage is how many articles a feed page shows.

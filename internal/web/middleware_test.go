@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -27,5 +28,22 @@ func TestLogRequestsKeepsResponseControllerWorking(t *testing.T) {
 	resp.Body.Close()
 	if gotErr != nil {
 		t.Fatalf("SetWriteDeadline through logRequests: %v", gotErr)
+	}
+}
+
+func TestSecurityHeadersOnEveryResponse(t *testing.T) {
+	ts := newTestServer(t)
+	for _, path := range []string{"/static/css/style.css", "/missing", "/admin"} {
+		resp, _ := get(t, ts.URL+path)
+		h := resp.Header
+		if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
+			t.Errorf("%s: Content-Security-Policy = %q", path, csp)
+		}
+		if h.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s: missing X-Content-Type-Options", path)
+		}
+		if h.Get("X-Frame-Options") != "DENY" {
+			t.Errorf("%s: missing X-Frame-Options", path)
+		}
 	}
 }
