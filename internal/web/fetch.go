@@ -57,13 +57,20 @@ func (s *Server) handleSourceFetch(w http.ResponseWriter, r *http.Request) {
 }
 
 // fetchContext returns a context for a manual fetch and extends this
-// response's write deadline, which the server otherwise sets to 15s.
+// response's write deadline, which the server otherwise sets to 15s. The
+// context ends after fetchTimeout, when the admin leaves the page, or when
+// the application shuts down.
 func (s *Server) fetchContext(w http.ResponseWriter, r *http.Request) (context.Context, context.CancelFunc) {
 	rc := http.NewResponseController(w)
 	if err := rc.SetWriteDeadline(time.Now().Add(fetchTimeout + 15*time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		log.Printf("web: extend write deadline: %v", err)
 	}
-	return context.WithTimeout(r.Context(), fetchTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), fetchTimeout)
+	stop := context.AfterFunc(s.shutdown, cancel)
+	return ctx, func() {
+		stop()
+		cancel()
+	}
 }
 
 func (s *Server) renderFetchSummary(w http.ResponseWriter, results []collector.Result) {

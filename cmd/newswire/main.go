@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -49,6 +50,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	app.SetShutdownContext(ctx)
 	if cfg.AdminPassword == "" {
 		log.Println("admin interface disabled: set NEWSWIRE_ADMIN_PASSWORD to enable /admin")
 	}
@@ -97,7 +99,10 @@ func run() error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
-			return err
+			// Some requests did not finish in time; close their connections
+			// so their handlers stop as soon as possible.
+			srv.Close()
+			return fmt.Errorf("graceful shutdown: %w", err)
 		}
 	}
 	log.Println("stopped")

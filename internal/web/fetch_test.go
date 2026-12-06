@@ -177,3 +177,49 @@ func TestFormatTime(t *testing.T) {
 		t.Errorf("formatTime(garbage) = %q", got)
 	}
 }
+
+// http.Server.Shutdown doesn't cancel running handlers, so a manual fetch
+// of a slow feed must stop by itself when the application shuts down.
+func TestManualFetchStopsOnShutdown(t *testing.T) {
+	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+
+	requested := make(chan struct{}, 1)
+	slowFeed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requested <- struct{}{}
+		<-r.Context().Done() // never answers; waits until the client gives up
+	}))
+	t.Cleanup(slowFeed.Close)
+
+	s, err := New(conn, AdminCredentials{User: testUser, Password: testPass})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.collector = collector.New(conn, feeds.NewFetcher(feeds.Options{AllowPrivateNetworks: true, Timeout: time.Minute}))
+	shutdown, stop := context.WithCancel(context.Background())
+	s.SetShutdownContext(shutdown)
+	db.CreateSource(context.Background(), conn, db.Source{Name: "Slow", WebsiteURL: "https://slow.test", FeedURL: slowFeed.URL, CategoryID: 1, Enabled: true})
+
+	done := make(chan int)
+	go func() {
+		req := httptest.NewRequest(http.MethodPost, "/admin/fetch", strings.NewReader(""))
+		req.SetBasicAuth(testUser, testPass)
+		rec := httptest.NewRecorder()
+		s.Routes().ServeHTTP(rec, req)
+		done <- rec.Code
+	}()
+
+	<-requested
+	stop()
+	select {
+	case code := <-done:
+		if code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 with an interrupted result", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("manual fetch kept running after shutdown")
+	}
+}

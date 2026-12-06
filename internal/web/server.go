@@ -36,6 +36,10 @@ type Server struct {
 	admin     AdminCredentials
 	pages     map[string]*template.Template
 	collector *collector.Collector
+	// shutdown is cancelled when the application stops; long-running
+	// handlers (manual feed fetches) stop with it so the HTTP server can
+	// shut down promptly. See SetShutdownContext.
+	shutdown context.Context
 }
 
 // templateFuncs are helpers available to every template.
@@ -59,8 +63,15 @@ func New(db *sql.DB, admin AdminCredentials) (*Server, error) {
 		admin:     admin,
 		pages:     pages,
 		collector: collector.New(db, feeds.NewFetcher(feeds.Options{})),
+		shutdown:  context.Background(),
 	}, nil
 }
+
+// SetShutdownContext makes manual feed fetches stop when ctx is cancelled.
+// http.Server.Shutdown waits for running handlers but does not cancel their
+// contexts, so without this an admin's "Fetch all" could hold up shutdown
+// for up to fetchTimeout.
+func (s *Server) SetShutdownContext(ctx context.Context) { s.shutdown = ctx }
 
 // Collector returns the collector used for manual fetches from the admin
 // interface. The background scheduler must share it so that the two never
