@@ -97,6 +97,9 @@ func run() error {
 			return err
 		}
 	case <-ctx.Done():
+		// Restore default signal handling, so a second Ctrl+C exits at once
+		// instead of waiting for the graceful shutdown below.
+		stop()
 		log.Println("shutting down...")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
