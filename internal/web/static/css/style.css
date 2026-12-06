@@ -429,6 +429,14 @@ main.has-sidebar {
     overflow-x: auto;
     scrollbar-width: thin;
     -webkit-overflow-scrolling: touch;
+    /* Scroll hint without JavaScript: a soft shadow appears at whichever
+       edge has more categories hidden past it. The "local" covers scroll
+       with the content and hide the shadow once that edge is reached. */
+    background:
+      linear-gradient(to right, var(--surface) 30%, rgb(255 255 255 / 0)) left / 32px 100% no-repeat local,
+      linear-gradient(to left, var(--surface) 30%, rgb(255 255 255 / 0)) right / 32px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.18), transparent) left / 12px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.18), transparent) right / 12px 100% no-repeat scroll;
   }
   .category-list a { padding: 12px 10px 9px; }
 
