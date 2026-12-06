@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -77,5 +78,31 @@ func TestListArticlesInCategory(t *testing.T) {
 	tech, _ := GetCategoryBySlug(ctx, conn, "technology")
 	if n, err := CountArticlesInCategory(ctx, conn, tech.ID); err != nil || n != 0 {
 		t.Fatalf("empty category count = %d, %v", n, err)
+	}
+}
+
+// TestCategoryQueriesUseSourceDateIndex guards against category pages
+// falling back to reading and sorting every article in the category.
+func TestCategoryQueriesUseSourceDateIndex(t *testing.T) {
+	conn := openTestDB(t)
+
+	rows, err := conn.QueryContext(context.Background(), `EXPLAIN QUERY PLAN
+		SELECT a.id, a.title FROM articles a JOIN sources s ON s.id = a.source_id
+		WHERE s.category_id = 1 ORDER BY a.published_at DESC, a.id DESC LIMIT 20`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan strings.Builder
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan.WriteString(detail + "\n")
+	}
+	if !strings.Contains(plan.String(), "idx_articles_source_published") {
+		t.Fatalf("category query does not use idx_articles_source_published:\n%s", plan.String())
 	}
 }

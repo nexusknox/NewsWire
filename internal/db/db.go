@@ -105,6 +105,17 @@ var migrations = []string{
 
 	INSERT INTO articles_fts(articles_fts) VALUES ('rebuild');
 	`,
+
+	// 6: category pages list the articles of a few sources newest first.
+	// With an index on source_id alone SQLite had to read and sort every
+	// article in the category for each page; ordering the index by date as
+	// well lets it read only the newest rows of each source. The new index
+	// still starts with source_id, so it also serves the cascade delete and
+	// the per-source counts the old one did.
+	`
+	CREATE INDEX idx_articles_source_published ON articles(source_id, published_at DESC, id DESC);
+	DROP INDEX idx_articles_source_id;
+	`,
 }
 
 // Open opens (creating if needed) the SQLite database at path and brings
