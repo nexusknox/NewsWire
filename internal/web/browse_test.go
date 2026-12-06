@@ -153,6 +153,13 @@ func TestSearchFindsMatchingArticles(t *testing.T) {
 	if !strings.Contains(body, `value="nairobi"`) {
 		t.Error("search box not filled with the query")
 	}
+	// The header search box is the only one; the page doesn't repeat it.
+	if n := strings.Count(body, `role="search"`); n != 1 {
+		t.Errorf("search page has %d search forms, want 1", n)
+	}
+	if !strings.Contains(body, `maxlength="200"`) {
+		t.Error("search box missing the query length limit")
+	}
 
 	_, body = search(t, ts.URL, "report vaccine") // description + title
 	if !strings.Contains(body, "1 result for") || !strings.Contains(body, "Vaccine trial results") {

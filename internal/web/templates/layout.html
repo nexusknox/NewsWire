@@ -14,7 +14,7 @@
       <a class="logo" href="/"><span class="logo-mark" aria-hidden="true">N</span><span class="logo-text">NewsWire</span></a>
       <form class="search-form" action="/search" method="get" role="search">
         <label class="visually-hidden" for="site-search">Search articles</label>
-        <input id="site-search" type="search" name="q" value="{{.Query}}" maxlength="200" placeholder="Search news" enterkeyhint="search">
+        <input id="site-search" type="search" name="q" value="{{.Query}}" maxlength="{{.MaxQueryLength}}" placeholder="Search news" enterkeyhint="search">
         <button class="button" type="submit">Search</button>
       </form>
       {{if .Admin}}<nav class="admin-nav" aria-label="Admin"><span>Admin</span> <a href="/admin/sources">Sources</a></nav>{{end}}

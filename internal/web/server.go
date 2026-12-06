@@ -206,10 +206,9 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := map[string]any{
-		"Title":          "Search",
-		"Active":         "search",
-		"Query":          query,
-		"MaxQueryLength": maxSearchQueryLength,
+		"Title":  "Search",
+		"Active": "search",
+		"Query":  query,
 	}
 	terms := db.SearchTerms(query)
 	switch {
@@ -360,6 +359,7 @@ func (s *Server) addLayoutData(data map[string]any) {
 			data[key] = ""
 		}
 	}
+	data["MaxQueryLength"] = maxSearchQueryLength
 	if _, ok := data["NavCategories"]; ok || s.db == nil {
 		return
 	}
