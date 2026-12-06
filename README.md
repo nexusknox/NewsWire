@@ -8,9 +8,8 @@ It runs as one binary with no external services: templates, CSS and
 JavaScript are embedded, and SQLite is compiled in (pure Go, no C compiler
 needed).
 
-> **Status:** in development. Feed management, automatic background
-> collection, the news feed, categories, search and the responsive layout
-> work today. A final reliability review is planned.
+NewsWire deliberately stays small: no user accounts, comments or
+recommendations, and no scraping of websites without a feed.
 
 ## Features
 
@@ -39,9 +38,18 @@ needed).
   addresses, have a timeout and a size limit, and duplicate articles are
   skipped.
 
-## Requirements
+## Installing dependencies
 
-- [Go](https://go.dev/dl/) 1.26 or newer
+- [Go](https://go.dev/dl/) 1.26 or newer. That's all: the only library,
+  the pure-Go SQLite driver `modernc.org/sqlite`, is downloaded by Go
+  automatically. To download it ahead of time (for example before going
+  offline):
+
+  ```sh
+  go mod download
+  ```
+
+No C compiler, SQLite installation or other services are needed.
 
 ## Quick start
 
@@ -58,8 +66,10 @@ On Windows PowerShell, set the variable with
 Open <http://localhost:8080>. The database is created in `data/newswire.db`
 on first start.
 
-Stop the server with Ctrl+C. It stops accepting requests, cancels any
-background collection in progress and closes the database before exiting.
+Stop the server with Ctrl+C (or SIGTERM). It stops accepting requests,
+cancels background collection and any manual fetch in progress, waits up to
+10 seconds for open requests, and closes the database. Press Ctrl+C a
+second time to exit immediately.
 
 To build a standalone binary instead:
 
@@ -68,13 +78,32 @@ go build -o newswire ./cmd/newswire
 ./newswire
 ```
 
+## Initializing the database
+
+There is nothing to run by hand. On start-up NewsWire creates the database
+file (and its folder) at `NEWSWIRE_DB_PATH` if needed, then applies any
+schema migrations it hasn't applied yet, in order. The log shows the result:
+
+```text
+database ready at data/newswire.db (schema version 6)
+```
+
+The seven categories are created by the first migration run. Upgrading
+NewsWire is the same: start the new binary and it migrates the existing
+database. To start over, stop NewsWire and delete the database file together
+with its `-wal` and `-shm` files.
+
 ## Using NewsWire
 
 1. **Open the admin area** at <http://localhost:8080/admin> and sign in with
    username `admin` (or `NEWSWIRE_ADMIN_USER`) and your admin password.
-2. **Add a source:** choose *Add source*, enter a name, the feed URL (RSS or
-   Atom, e.g. `https://feeds.bbci.co.uk/news/technology/rss.xml`) and a
-   category.
+2. **Add an RSS source:** choose *Add source*, enter a name, the publisher's
+   website address, the feed URL (RSS 2.0, RSS 1.0 or Atom, e.g.
+   `https://feeds.bbci.co.uk/news/technology/rss.xml`) and a category.
+   Feed URLs must be public `http://` or `https://` addresses; addresses on
+   your own machine or private network are refused. Many sites link their
+   feed from the page footer or an RSS icon, or list it at `/feed` or
+   `/rss`.
 3. **Wait for articles:** new sources are picked up by the next background
    collection (the first one runs about 5 seconds after start-up, then every
    `NEWSWIRE_FETCH_INTERVAL`). To fetch right away, use *Fetch* next to a
