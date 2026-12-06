@@ -88,7 +88,7 @@ schema migrations it hasn't applied yet, in order. The log shows the result:
 database ready at data/newswire.db (schema version 6)
 ```
 
-The seven categories are created by the first migration run. Upgrading
+The seven categories are created on first start. Upgrading
 NewsWire is the same: start the new binary and it migrates the existing
 database. To start over, stop NewsWire and delete the database file together
 with its `-wal` and `-shm` files.
@@ -151,8 +151,140 @@ All settings are environment variables.
 | `NEWSWIRE_ADMIN_PASSWORD` | *(none)*           | Admin password; the admin area is off when unset |
 | `NEWSWIRE_FETCH_INTERVAL` | `15m`              | Background collection interval, from `1m` to `24h` (e.g. `30m`, `1h`); `off` disables it |
 
-The admin area uses HTTP basic authentication. Outside local use, run
-NewsWire behind HTTPS so the password is not sent in clear text.
+`NEWSWIRE_ADDR` is checked at start-up (`host:port`, port 1–65535). The
+default `:8080` listens on every network interface; behind a reverse proxy
+use `127.0.0.1:8080` so only the proxy can reach NewsWire.
+
+The admin area uses HTTP basic authentication. NewsWire logs a warning at
+start-up if the admin password is shorter than 12 characters. Outside local
+use, run NewsWire behind HTTPS so the password is not sent in clear text.
+
+## Deploying on a VPS
+
+These steps assume a Linux server (Debian/Ubuntu shown) with a domain name
+pointing at it. NewsWire runs as an unprivileged service on `127.0.0.1`,
+and [Caddy](https://caddyserver.com/) in front of it provides HTTPS with
+automatic certificates.
+
+1. **Build** on your machine (cross-compiling works because no C compiler
+   is needed) and copy the binary to the server:
+
+   ```sh
+   GOOS=linux GOARCH=amd64 go build -o newswire ./cmd/newswire
+   scp newswire you@server:/tmp/
+   ```
+
+2. **Create a user and folders** on the server:
+
+   ```sh
+   sudo useradd --system --home /var/lib/newswire --shell /usr/sbin/nologin newswire
+   sudo install -d -o newswire -g newswire -m 750 /var/lib/newswire
+   sudo install -m 755 /tmp/newswire /usr/local/bin/newswire
+   ```
+
+3. **Store the settings** in `/etc/newswire.env`, readable only by root
+   (systemd reads it before dropping privileges):
+
+   ```sh
+   NEWSWIRE_ADDR=127.0.0.1:8080
+   NEWSWIRE_DB_PATH=/var/lib/newswire/newswire.db
+   NEWSWIRE_ADMIN_USER=admin
+   NEWSWIRE_ADMIN_PASSWORD=a-long-random-password
+   NEWSWIRE_FETCH_INTERVAL=15m
+   ```
+
+   ```sh
+   sudo chmod 600 /etc/newswire.env
+   ```
+
+4. **Run it with systemd** — create `/etc/systemd/system/newswire.service`:
+
+   ```ini
+   [Unit]
+   Description=NewsWire news aggregator
+   After=network-online.target
+   Wants=network-online.target
+
+   [Service]
+   User=newswire
+   Group=newswire
+   EnvironmentFile=/etc/newswire.env
+   ExecStart=/usr/local/bin/newswire
+   Restart=on-failure
+   # systemd sends SIGTERM on stop; NewsWire shuts down gracefully.
+   TimeoutStopSec=20
+   NoNewPrivileges=true
+   ProtectSystem=strict
+   ProtectHome=true
+   PrivateTmp=true
+   ReadWritePaths=/var/lib/newswire
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   ```sh
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now newswire
+   journalctl -u newswire -f     # follow the logs
+   ```
+
+5. **Add HTTPS with Caddy** — install Caddy
+   (`sudo apt install caddy`), then put this in `/etc/caddy/Caddyfile`,
+   replacing the domain:
+
+   ```text
+   news.example.com {
+       reverse_proxy 127.0.0.1:8080
+   }
+   ```
+
+   ```sh
+   sudo systemctl reload caddy
+   ```
+
+   Caddy obtains and renews the certificate itself. Allow only SSH, HTTP
+   and HTTPS through the firewall, for example
+   `sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw enable`.
+   nginx works just as well; proxy to `127.0.0.1:8080` and keep the `Host`
+   header.
+
+6. **Open** `https://news.example.com/admin` and add your sources.
+
+**Upgrading:** copy the new binary over `/usr/local/bin/newswire` and run
+`sudo systemctl restart newswire`; migrations run automatically.
+
+**Backups:** the database is the only state. Copy it while NewsWire is
+stopped (`newswire.db` plus any `-wal` file), or take a live, consistent
+copy with the `sqlite3` tool:
+
+```sh
+sqlite3 /var/lib/newswire/newswire.db ".backup '/var/backups/newswire.db'"
+```
+
+## Security and reliability notes
+
+- **Feed fetching can't reach internal services.** Every connection —
+  including redirects and DNS answers that change later — is checked after
+  name resolution, and private, loopback, link-local and other non-public
+  addresses are refused. Requests have a 15-second timeout, a 5 MB size
+  limit and at most 5 redirects, and system proxy settings are ignored.
+- **Feed content is untrusted.** It is parsed defensively (malformed XML,
+  odd encodings and bad dates are tolerated, a crash in one feed is
+  contained), stored as plain text, and always escaped by Go's HTML
+  templates. Only `http(s)` links are kept. A strict Content-Security-Policy
+  means injected scripts would not run even if escaping failed.
+- **Admin forms are protected against cross-site request forgery** with
+  Go's built-in cross-origin protection, and credentials are compared in
+  constant time. There is no lockout after failed logins, so use a long
+  password and HTTPS.
+- **Duplicate articles can't be stored:** article links are normalized
+  (lowercase host, no fragment or tracking parameters) and the database
+  has a unique constraint on them.
+- **Background work stops cleanly:** shutdown cancels collection, manual
+  fetches and in-flight feed requests, and the database is closed last.
+- **Logs** go to standard error: one line per request, one per fetched
+  source and a summary per collection run. Passwords are never logged.
 
 ## Pages
 
@@ -171,7 +303,15 @@ go test ./...
 ```
 
 Tests use temporary databases and local test servers; they make no network
-requests to real feeds.
+requests to real feeds. The feed parser also has a fuzz test; `go test` runs
+its seed inputs, and you can explore further with:
+
+```sh
+go test -run '^$' -fuzz=FuzzParse -fuzztime=1m ./internal/feeds
+```
+
+`go test -race` needs cgo and therefore a C compiler; run it on a machine
+that has one (for example in CI on Linux).
 
 ## Project layout
 
