@@ -53,6 +53,8 @@ func run() error {
 	app.SetShutdownContext(ctx)
 	if cfg.AdminPassword == "" {
 		log.Println("admin interface disabled: set NEWSWIRE_ADMIN_PASSWORD to enable /admin")
+	} else if cfg.WeakAdminPassword() {
+		log.Printf("warning: NEWSWIRE_ADMIN_PASSWORD is shorter than %d characters; use a longer one", config.MinAdminPasswordLength)
 	}
 
 	// Background collection shares the admin's collector, so a scheduled run

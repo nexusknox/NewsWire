@@ -48,9 +48,31 @@ func TestLoadFromEnv(t *testing.T) {
 }
 
 func TestLoadRejectsBadAddr(t *testing.T) {
-	t.Setenv("NEWSWIRE_ADDR", "8080")
-	if _, err := Load(); err == nil {
-		t.Fatal("expected error for address without port separator")
+	for _, addr := range []string{"8080", "localhost:http", "localhost:0", ":70000", "a:b:c"} {
+		t.Setenv("NEWSWIRE_ADDR", addr)
+		if _, err := Load(); err == nil {
+			t.Errorf("NEWSWIRE_ADDR=%q: expected an error", addr)
+		}
+	}
+	for _, addr := range []string{":8080", "127.0.0.1:9000", "[::1]:8080"} {
+		t.Setenv("NEWSWIRE_ADDR", addr)
+		if _, err := Load(); err != nil {
+			t.Errorf("NEWSWIRE_ADDR=%q: %v", addr, err)
+		}
+	}
+}
+
+func TestWeakAdminPassword(t *testing.T) {
+	for pass, weak := range map[string]bool{
+		"":                  false, // admin disabled, nothing to warn about
+		"short":             true,
+		"elevenchars":       true,
+		"twelve-chars":      false,
+		"a much longer one": false,
+	} {
+		if got := (Config{AdminPassword: pass}).WeakAdminPassword(); got != weak {
+			t.Errorf("WeakAdminPassword(%q) = %v, want %v", pass, got, weak)
+		}
 	}
 }
 
