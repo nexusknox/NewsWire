@@ -9,8 +9,8 @@ JavaScript are embedded, and SQLite is compiled in (pure Go, no C compiler
 needed).
 
 > **Status:** in development. Feed management, automatic background
-> collection, the news feed, categories and search work today. Layout
-> polish and a final reliability review are planned.
+> collection, the news feed, categories, search and the responsive layout
+> work today. A final reliability review is planned.
 
 ## Features
 
@@ -24,6 +24,15 @@ needed).
   shortly after start-up and then every 15 minutes (configurable). Several
   feeds are fetched at once, a broken feed never stops the others, and the
   website stays responsive while fetching.
+- **Sidebar** — the categories and news sources with the most articles,
+  with article counts, beside the feed on wide screens.
+- **Works on any screen** — a two-column layout on desktop; on phones the
+  search box gets its own row, the category bar becomes one compact
+  scrollable row and articles show in a single column with the image on
+  top. Plain CSS only, with no frontend framework and no animations.
+- **Accessible** — semantic landmarks, a "Skip to main content" link, a
+  visible keyboard focus outline, high-contrast text and screen-reader
+  labels for links that open in a new tab.
 - **Admin area** — add, edit, enable/disable and delete feeds, and fetch new
   articles on demand for one source or all of them.
 - **Safe fetching** — feed requests refuse private and internal network
@@ -72,7 +81,8 @@ go build -o newswire ./cmd/newswire
    source or *Fetch all feeds*. The sources list shows when each one was
    last fetched and any error.
 4. **Read the news:** go back to the homepage. Use the category bar to
-   filter, or the search box to find articles by words in their title or
+   filter, the sidebar to jump to a popular category or visit a source's
+   website, or the search box to find articles by words in their title or
    description.
 
 Disabling a source stops future fetches; its existing articles stay in the
@@ -87,6 +97,18 @@ while a background collection is fetching it, the results page marks it as
 - Accents are ignored (`cafe` finds "café").
 - Results are ranked by relevance, with matches in titles counting more.
 - Quotes, `*`, `OR` and similar are treated as ordinary text.
+
+## Layout
+
+| Screen width     | Layout                                                                 |
+|------------------|------------------------------------------------------------------------|
+| over 900px       | Header with logo and search, category bar, news feed with sidebar on the right |
+| 600–900px        | Same header; the sidebar moves below the feed                          |
+| under 600px      | Logo on top, full-width search below it, scrollable category row, single-column cards |
+
+Headlines use a serif typeface and are the largest text on each card;
+summaries are cut to three lines so cards stay a consistent size. All styles
+are in `internal/web/static/css/style.css`.
 
 ## Configuration
 
