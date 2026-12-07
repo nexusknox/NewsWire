@@ -11,6 +11,28 @@ needed).
 NewsWire deliberately stays small: no user accounts, comments or
 recommendations, and no scraping of websites without a feed.
 
+## Screenshots
+
+The screenshots use fictional demo sources and headlines.
+
+**News feed** — latest articles with thumbnails, the category bar and the
+sidebar of popular categories and sources:
+
+![NewsWire homepage showing the latest articles, the category bar and a sidebar listing categories and news sources with article counts](docs/screenshots/home.png)
+
+**Search** — ranked full-text results:
+
+![NewsWire search results page showing two articles matching the word "city"](docs/screenshots/search.png)
+
+**Mobile** — a category page on a narrow screen, with the scrolling
+category bar and single-column articles:
+
+![NewsWire Science category page on a phone-sized screen with a full-width search box and stacked article cards](docs/screenshots/mobile-category.png)
+
+**Admin** — managing RSS sources, with each feed's status and last fetch:
+
+![NewsWire admin page listing RSS sources with their category, feed URL, status, last fetch time and Edit, Fetch, Disable and Delete actions](docs/screenshots/admin-sources.png)
+
 ## Features
 
 - **News feed** — the latest articles from every source, newest first, 20 per
