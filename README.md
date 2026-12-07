@@ -151,7 +151,7 @@ All settings are environment variables.
 | `NEWSWIRE_ADMIN_PASSWORD` | *(none)*           | Admin password; the admin area is off when unset |
 | `NEWSWIRE_FETCH_INTERVAL` | `15m`              | Background collection interval, from `1m` to `24h` (e.g. `30m`, `1h`); `off` disables it |
 
-`NEWSWIRE_ADDR` is checked at start-up (`host:port`, port 1–65535). The
+`NEWSWIRE_ADDR` is checked at start-up (`host:port`, port 1â€“65535). The
 default `:8080` listens on every network interface; behind a reverse proxy
 use `127.0.0.1:8080` so only the proxy can reach NewsWire.
 
@@ -197,7 +197,7 @@ automatic certificates.
    sudo chmod 600 /etc/newswire.env
    ```
 
-4. **Run it with systemd** — create `/etc/systemd/system/newswire.service`:
+4. **Run it with systemd** â€” create `/etc/systemd/system/newswire.service`:
 
    ```ini
    [Unit]
@@ -229,7 +229,7 @@ automatic certificates.
    journalctl -u newswire -f     # follow the logs
    ```
 
-5. **Add HTTPS with Caddy** — install Caddy
+5. **Add HTTPS with Caddy** â€” install Caddy
    (`sudo apt install caddy`), then put this in `/etc/caddy/Caddyfile`,
    replacing the domain:
 
@@ -264,8 +264,8 @@ sqlite3 /var/lib/newswire/newswire.db ".backup '/var/backups/newswire.db'"
 
 ## Security and reliability notes
 
-- **Feed fetching can't reach internal services.** Every connection —
-  including redirects and DNS answers that change later — is checked after
+- **Feed fetching can't reach internal services.** Every connection â€”
+  including redirects and DNS answers that change later â€” is checked after
   name resolution, and private, loopback, link-local and other non-public
   addresses are refused. Requests have a 15-second timeout, a 5 MB size
   limit and at most 5 redirects, and system proxy settings are ignored.
